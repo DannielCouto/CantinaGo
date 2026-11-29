@@ -115,4 +115,21 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
     expect(card).toHaveTextContent('Pronto')
   })
+
+  it('cancels a paid order before it is prepared (US3.4)', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/orders': () => Response.json([{ ...order, status: 'PAID' }]),
+      'POST /api/orders/101/cancel': () => Response.json({ ...order, status: 'CANCELLED' }),
+    })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Cancelar pedido 101' }))
+
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    expect(await within(card).findByText('Cancelado')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/101/cancel', expect.objectContaining({ method: 'POST' }))
+  })
 })
+

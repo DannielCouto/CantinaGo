@@ -147,4 +147,19 @@ class PaymentServiceTest {
 
         verify(gateway, never()).refund(anyString(), any());
     }
+
+    /** US3.4 */
+    @Test
+    void cancelledOrderIsRefundedOnce() {
+        Charge paid = Charge.ofOrder(ChargeType.ORDER, new BigDecimal("6.00"), 101L, NOW, GatewayResult.accepted("sbx_o"));
+        when(charges.findByOrderIdAndType(101L, ChargeType.ORDER)).thenReturn(Optional.of(paid));
+        when(charges.findByOrderIdAndType(101L, ChargeType.REFUND)).thenReturn(Optional.empty());
+        when(gateway.refund("sbx_o", new BigDecimal("6.00"))).thenReturn(GatewayResult.accepted("sbx_r"));
+
+        assertThat(payments.refundOrder(101L)).get().extracting(Charge::getType).isEqualTo(ChargeType.REFUND);
+
+        when(charges.findByOrderIdAndType(101L, ChargeType.REFUND)).thenReturn(Optional.of(paid));
+        assertThat(payments.refundOrder(101L)).isEmpty();
+    }
 }
+

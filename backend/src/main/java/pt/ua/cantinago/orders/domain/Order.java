@@ -58,6 +58,12 @@ public class Order {
     /** US4.3: shown by the courier as a QR at pickup. */
     private String pickupToken;
 
+    private Long courierId;
+    private Instant readyAt;
+    private Instant assignedAt;
+    private Instant pickedUpAt;
+    private Instant deliveredAt;
+
     protected Order() {
         // JPA
     }
@@ -92,6 +98,27 @@ public class Order {
         require(OrderStatus.AWAITING_PAYMENT);
         paymentMethod = method;
         status = OrderStatus.PAID;
+    }
+
+    /** US4.2: paid → ready, when the staff finished preparing it. */
+    public void markReady(Instant at) {
+        require(OrderStatus.PAID);
+        status = OrderStatus.READY;
+        readyAt = at;
+    }
+
+    /**
+     * US3.4: cancelled before preparation starts (awaiting payment or paid).
+     *
+     * @return true when the order had been paid and must be refunded
+     */
+    public boolean cancel() {
+        if (status != OrderStatus.AWAITING_PAYMENT && status != OrderStatus.PAID) {
+            throw new IllegalStateException("Order " + id + " is " + status + " and can no longer be cancelled");
+        }
+        boolean paid = status == OrderStatus.PAID;
+        status = OrderStatus.CANCELLED;
+        return paid;
     }
 
     private void require(OrderStatus expected) {
@@ -158,5 +185,25 @@ public class Order {
 
     public String getPickupToken() {
         return pickupToken;
+    }
+
+    public Long getCourierId() {
+        return courierId;
+    }
+
+    public Instant getReadyAt() {
+        return readyAt;
+    }
+
+    public Instant getAssignedAt() {
+        return assignedAt;
+    }
+
+    public Instant getPickedUpAt() {
+        return pickedUpAt;
+    }
+
+    public Instant getDeliveredAt() {
+        return deliveredAt;
     }
 }

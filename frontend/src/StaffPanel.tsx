@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react'
-import { fetchMenu, fetchMyVendors, setSoldOut, type Product, type Vendor } from './api'
-import { euros } from './time'
+import {
+  fetchMenu,
+  fetchMyVendors,
+  fetchQueue,
+  markReady,
+  setSoldOut,
+  type Product,
+  type QueuedOrder,
+  type Vendor,
+} from './api'
+import { dayHourMinute, euros } from './time'
+
+const REFRESH_MS = 5000
+
+const QUEUE_LABEL: Record<string, string> = { PAID: 'Por preparar', READY: 'Pronto', ASSIGNED: 'Estafeta a caminho' }
 
 interface Props {
   token: string
@@ -14,6 +27,7 @@ function message(err: unknown) {
 export default function StaffPanel({ token }: Props) {
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [menu, setMenu] = useState<Product[]>([])
+  const [queue, setQueue] = useState<QueuedOrder[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -30,6 +44,32 @@ export default function StaffPanel({ token }: Props) {
       active = false
     }
   }, [token])
+
+  // US4.1: the queue refreshes on its own, ordered by pickup time.
+  useEffect(() => {
+    if (!vendor) return
+    let active = true
+    const load = () =>
+      fetchQueue(token, vendor.id)
+        .then((list) => active && setQueue(list))
+        .catch(() => undefined)
+    load()
+    const timer = setInterval(load, REFRESH_MS)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [token, vendor])
+
+  async function ready(o: QueuedOrder) {
+    setError(null)
+    try {
+      const saved = await markReady(token, o.id)
+      setQueue((list) => list.map((x) => (x.id === saved.id ? saved : x)))
+    } catch (err) {
+      setError(message(err))
+    }
+  }
 
   async function toggle(p: Product) {
     if (!vendor) return
@@ -50,6 +90,28 @@ export default function StaffPanel({ token }: Props) {
           {error}
         </p>
       )}
+      <h3>Fila de pedidos</h3>
+      {queue.length === 0 && <p className="empty">Sem pedidos pagos.</p>}
+      <ul className="tickets" aria-label="Fila de pedidos">
+        {queue.map((o) => (
+          <li key={o.id} className="ticket">
+            <div className="ticket-head">
+              <strong>#{o.id} · {dayHourMinute(o.deliverAt)}</strong>
+              <span className="state">{QUEUE_LABEL[o.status] ?? o.status}</span>
+            </div>
+            <p className="ticket-desc">
+              {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location}
+            </p>
+            {o.status === 'PAID' && (
+              <button type="button" onClick={() => ready(o)} aria-label={`Pronto #${o.id}`}>
+                Marcar como pronto
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <h3>Ementa</h3>
       <ul className="menu">
         {menu.map((p) => (
           <li key={p.id} className={p.available ? 'dish' : 'dish sold-out'}>

@@ -61,6 +61,13 @@ public class OrderController {
         return OrderDto.from(orders.pay(userId(jwt), id, req.method()));
     }
 
+    /** US3.4: cancel before preparation; a paid order is refunded. */
+    @PostMapping("/api/orders/{id}/cancel")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return OrderDto.from(orders.cancel(userId(jwt), id));
+    }
+
     @GetMapping("/api/orders/{id}")
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto one(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {

@@ -95,6 +95,19 @@ public class PaymentService {
         return charges.save(Charge.ofOrder(ChargeType.ORDER, amount, orderId, clock.instant(), result));
     }
 
+    /** US3.4: refunds the payment of a cancelled order. Idempotent. */
+    @Transactional
+    public Optional<Charge> refundOrder(long orderId) {
+        Optional<Charge> paid = charges.findByOrderIdAndType(orderId, ChargeType.ORDER)
+                .filter(c -> c.getStatus() == ChargeStatus.ACCEPTED);
+        if (paid.isEmpty() || charges.findByOrderIdAndType(orderId, ChargeType.REFUND).isPresent()) {
+            return Optional.empty();
+        }
+        GatewayResult result = gateway.refund(paid.get().getGatewayRef(), paid.get().getAmount());
+        return Optional.of(charges.save(
+                Charge.ofOrder(ChargeType.REFUND, paid.get().getAmount(), orderId, clock.instant(), result)));
+    }
+
     @Transactional(readOnly = true)
     public List<Charge> forRental(long rentalId) {
         return charges.findByRentalIdOrderById(rentalId);

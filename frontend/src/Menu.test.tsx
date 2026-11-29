@@ -79,3 +79,35 @@ describe('StaffPanel (US2.2)', () => {
     expect(JSON.parse(String(put[1]!.body))).toEqual({ soldOut: true })
   })
 })
+
+describe('StaffPanel queue (US4.1, US4.2)', () => {
+  const queued = {
+    id: 101,
+    status: 'PAID',
+    lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 2 }],
+    location: 'Edifício 4 — DETI, 4.2.15',
+    deliverAt: '2026-11-24T13:05:00Z',
+    createdAt: '2026-11-24T10:50:00Z',
+    readyAt: null,
+    courierId: null,
+  }
+
+  it('shows the queue and marks an order ready', async () => {
+    const fetchMock = mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () => Response.json([queued]),
+      'POST /api/orders/101/ready': () => Response.json({ ...queued, status: 'READY' }),
+    })
+    const user = userEvent.setup()
+
+    render(<StaffPanel token="t" />)
+    const queue = await screen.findByRole('list', { name: 'Fila de pedidos' })
+    expect(await within(queue).findByText(/2× Francesinha/)).toBeInTheDocument()
+    await user.click(within(queue).getByRole('button', { name: 'Pronto #101' }))
+
+    expect(await within(queue).findByText('Pronto')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/101/ready', expect.objectContaining({ method: 'POST' }))
+  })
+})
+

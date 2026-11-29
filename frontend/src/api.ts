@@ -354,3 +354,27 @@ export function placeOrder(
 export function payOrder(token: string, id: number, method: 'MBWAY' | 'CARD'): Promise<Order> {
   return request<Order>(`/api/orders/${id}/payment`, { method: 'POST', token, body: { method } })
 }
+
+/** What the point of sale sees of an order (US4.1): no delivery code. */
+export interface QueuedOrder {
+  id: number
+  status: OrderStatus
+  lines: OrderLine[]
+  location: string
+  deliverAt: string
+  createdAt: string
+  readyAt: string | null
+  courierId: number | null
+}
+
+export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {
+  return request<QueuedOrder[]>(`/api/vendors/${vendorId}/orders`, { token })
+}
+
+export function markReady(token: string, orderId: number): Promise<QueuedOrder> {
+  return request<QueuedOrder>(`/api/orders/${orderId}/ready`, { method: 'POST', token })
+}
+
+export function cancelOrder(token: string, orderId: number): Promise<Order> {
+  return request<Order>(`/api/orders/${orderId}/cancel`, { method: 'POST', token })
+}

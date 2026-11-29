@@ -46,6 +46,8 @@ public class OrderSteps {
     private long vendorId;
     private long productId;
     private Long orderId;
+    private List<Map<String, Object>> queue;
+    private final Map<String, Long> orderOf = new HashMap<>();
 
     @Dado("que são {int}:{int} de terça-feira")
     public void itIsTuesday(int hour, int minute) {
@@ -100,6 +102,69 @@ public class OrderSteps {
         cart("Cantina do Crasto");
         place(campusRoom(), lunch());
         assertThat(api.lastStatus().value()).isEqualTo(201);
+    }
+
+    @Dado("que a cliente {string} pagou um pedido da {string} para as {int}:{int}")
+    public void paidOrder(String name, String vendor, int hour, int minute) {
+        api.login(CUSTOMERS.get(name));
+        cart(vendor);
+        place(campusRoom(), tuesday.atTime(hour, minute));
+        assertThat(api.lastStatus().value()).isEqualTo(201);
+        pays("MB WAY");
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+        orderOf.put(name, orderId);
+    }
+
+    @Quando("consulta a fila da {string}")
+    public void readsQueue(String vendor) {
+        ResponseEntity<List<Map<String, Object>>> res = api.asCurrent(api.client().get()
+                        .uri("/api/vendors/{id}/orders", vendorId(vendor)))
+                .retrieve().toEntity(new org.springframework.core.ParameterizedTypeReference<>() {});
+        queue = res.getBody();
+    }
+
+    @Entao("a fila tem os pedidos de {string} e {string}, por esta ordem")
+    public void queueOrder(String first, String second) {
+        assertThat(queue).extracting(o -> ((Number) o.get("id")).longValue())
+                .containsExactly(orderOf.get(first), orderOf.get(second));
+    }
+
+    @Entao("a fila está vazia")
+    public void queueEmpty() {
+        assertThat(queue).isEmpty();
+    }
+
+    @Quando("marca o pedido de {string} como pronto")
+    public void marksReady(String name) {
+        ResponseEntity<String> res = api.asCurrent(api.client().post()
+                .uri("/api/orders/{id}/ready", orderOf.get(name))).retrieve().toEntity(String.class);
+        api.remember(res.getStatusCode(), null);
+    }
+
+    @E("o pedido de {string} está pronto")
+    public void isReady(String name) {
+        jdbc.update("UPDATE orders SET status = 'READY', ready_at = now() WHERE id = ?", orderOf.get(name));
+    }
+
+    @Entao("o pedido de {string} fica {string}")
+    public void orderOfIs(String name, String status) {
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderOf.get(name)))
+                .isEqualTo(STATUS.get(status));
+    }
+
+    @Quando("a cliente {string} cancela o pedido")
+    public void cancels(String name) {
+        api.login(CUSTOMERS.get(name));
+        ResponseEntity<String> res = api.asCurrent(api.client().post()
+                .uri("/api/orders/{id}/cancel", orderOf.get(name))).retrieve().toEntity(String.class);
+        api.remember(res.getStatusCode(), null);
+    }
+
+    @E("o pagamento do pedido de {string} é reembolsado")
+    public void refunded(String name) {
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM charges WHERE order_id = ? AND type = 'REFUND' AND status = 'ACCEPTED'",
+                Integer.class, orderOf.get(name))).isEqualTo(1);
     }
 
     @Quando("paga com {string}")

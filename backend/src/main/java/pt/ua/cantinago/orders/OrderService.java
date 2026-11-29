@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.OrderRules;
 import pt.ua.cantinago.backoffice.OrderRulesService;
 import pt.ua.cantinago.catalog.CatalogService;
+import pt.ua.cantinago.catalog.NotStaffOfVendorException;
 import pt.ua.cantinago.catalog.domain.Product;
 import pt.ua.cantinago.catalog.domain.Vendor;
 import pt.ua.cantinago.orders.domain.Building;
@@ -96,6 +97,39 @@ public class OrderService {
     @Transactional(readOnly = true)
     public List<Order> myOrders(long customerId) {
         return orders.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    }
+
+    /** US4.1: the point of sale's queue (paid, ready, assigned), by pickup time then creation. */
+    @Transactional(readOnly = true)
+    public List<Order> queue(long staffId, long vendorId) {
+        requireStaff(staffId, vendorId);
+        return orders.findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(vendorId,
+                List.of(OrderStatus.PAID, OrderStatus.READY, OrderStatus.ASSIGNED));
+    }
+
+    /** US4.2: the staff marks an order ready, so couriers can take it. */
+    @Transactional
+    public Order markReady(long staffId, long orderId) {
+        Order o = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        requireStaff(staffId, o.getVendorId());
+        o.markReady(clock.instant());
+        return o;
+    }
+
+    /** US3.4: the customer cancels before preparation; a paid order is refunded. */
+    @Transactional
+    public Order cancel(long customerId, long orderId) {
+        Order o = mine(customerId, orderId);
+        if (o.cancel()) {
+            payments.refundOrder(o.getId());
+        }
+        return o;
+    }
+
+    private void requireStaff(long staffId, long vendorId) {
+        if (!catalog.vendor(vendorId).hasStaff(staffId)) {
+            throw new NotStaffOfVendorException(vendorId);
+        }
     }
 
     /** US8.1 */

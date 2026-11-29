@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   fetchBuildings,
   fetchMyOrders,
+  cancelOrder,
   payOrder,
   placeOrder,
   type Building,
@@ -127,6 +128,16 @@ export default function CustomerPanel({ token }: Props) {
     try {
       const paid = await payOrder(token, o.id, method)
       setOrders((list) => list.map((x) => (x.id === paid.id ? paid : x)))
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
+  async function cancel(o: Order) {
+    setError(null)
+    try {
+      const cancelled = await cancelOrder(token, o.id)
+      setOrders((list) => list.map((x) => (x.id === cancelled.id ? cancelled : x)))
     } catch (err) {
       setError(message(err))
     }
@@ -266,6 +277,11 @@ export default function CustomerPanel({ token }: Props) {
                     Pagar com cartão
                   </button>
                 </div>
+              )}
+              {(o.status === 'AWAITING_PAYMENT' || o.status === 'PAID') && (
+                <button type="button" className="secondary danger small" onClick={() => cancel(o)} aria-label={`Cancelar pedido ${o.id}`}>
+                  Cancelar pedido
+                </button>
               )}
               {o.status !== 'AWAITING_PAYMENT' && o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && (
                 <p className="code-line">
