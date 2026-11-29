@@ -3,6 +3,7 @@ package pt.ua.cantinago.fleet;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -54,6 +55,69 @@ public class FleetService {
                 .toList();
     }
 
+    /** US7.7: the operator registers a station. */
+    @Transactional
+    public Station registerStation(String name, double latitude, double longitude, int capacity) {
+        if (stations.existsByNameIgnoreCase(name)) {
+            throw new AlreadyRegisteredException("Station " + name);
+        }
+        return stations.save(new Station(name, latitude, longitude, capacity));
+    }
+
+    /** US7.7: the operator registers an e-bike, available and charged, at a station with room (BR3). */
+    @Transactional
+    public EBike registerEBike(String code, EBikeType type, long stationId) {
+        if (ebikes.existsByCode(code)) {
+            throw new AlreadyRegisteredException("E-bike " + code);
+        }
+        Station station = lockWithRoom(stationId);
+        return ebikes.save(new EBike(code, type, EBikeStatus.AVAILABLE, 100, station));
+    }
+
+    /** US7.3: the whole fleet, for the operator and the service manager. */
+    @Transactional(readOnly = true)
+    public List<EBike> allEBikes() {
+        return ebikes.findAllByOrderByCode();
+    }
+
+    /** US7.8: available or reserved → maintenance. Refused for a bike in use. */
+    @Transactional
+    public EBike deactivate(String code) {
+        return changeLifecycle(code, EBike::deactivate);
+    }
+
+    /** US7.8: maintenance → available. */
+    @Transactional
+    public EBike activate(String code) {
+        return changeLifecycle(code, EBike::activate);
+    }
+
+    /** US7.8: → retired (final). Refused for a bike in use. */
+    @Transactional
+    public EBike retire(String code) {
+        return changeLifecycle(code, EBike::retire);
+    }
+
+    private EBike changeLifecycle(String code, Consumer<EBike> change) {
+        EBike bike = lock(code);
+        boolean wasReserved = bike.getStatus() == EBikeStatus.RESERVED;
+        change.accept(bike);
+        if (wasReserved) {
+            events.publishEvent(new EBikeWithdrawnEvent(bike.getId(), bike.getCode()));
+        }
+        return bike;
+    }
+
+    /** BR3: locks the station and checks it has a free dock. */
+    private Station lockWithRoom(long stationId) {
+        Station station = stations.findByIdForUpdate(stationId)
+                .orElseThrow(() -> new StationNotFoundException(stationId));
+        if (ebikes.countByStationIdAndStatusNot(stationId, EBikeStatus.RETIRED) >= station.getCapacity()) {
+            throw new StationFullException(station.getName());
+        }
+        return station;
+    }
+
     /**
      * US7.14: the service manager sets a station's capacity. It may go below the current
      * occupancy; the station then refuses returns until it has room (BR3).
@@ -91,11 +155,7 @@ public class FleetService {
     /** US7.5, BR3: ends a use at a station with a free dock. */
     @Transactional
     public void returnBike(long ebikeId, long stationId) {
-        Station station = stations.findByIdForUpdate(stationId)
-                .orElseThrow(() -> new StationNotFoundException(stationId));
-        if (ebikes.countByStationIdAndStatusNot(stationId, EBikeStatus.RETIRED) >= station.getCapacity()) {
-            throw new StationFullException(station.getName());
-        }
+        Station station = lockWithRoom(stationId);
         EBike bike = ebikes.findByIdForUpdate(ebikeId).orElseThrow(() -> new EBikeNotFoundException("#" + ebikeId));
         bike.returnTo(station);
     }

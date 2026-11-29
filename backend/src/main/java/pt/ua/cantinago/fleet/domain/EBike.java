@@ -125,6 +125,32 @@ public class EBike {
         }
     }
 
+    /** US7.8: the operator deactivates a docked bike (→ maintenance). Never one in use. */
+    public void deactivate() {
+        if (status == EBikeStatus.IN_USE || status == EBikeStatus.RETIRED) {
+            throw new EBikeNotAvailableException(code, "cannot be deactivated while " + status);
+        }
+        status = EBikeStatus.MAINTENANCE;
+    }
+
+    /** US7.8: the operator puts a bike in maintenance back in service. */
+    public void activate() {
+        if (status != EBikeStatus.MAINTENANCE) {
+            throw new EBikeNotAvailableException(code, "is not in maintenance (" + status + ")");
+        }
+        status = EBikeStatus.AVAILABLE;
+    }
+
+    /** US7.8: final state; the bike leaves its station. Not while in use. */
+    public void retire() {
+        if (status == EBikeStatus.IN_USE || status == EBikeStatus.RETIRED) {
+            throw new EBikeNotAvailableException(code, "cannot be retired while " + status);
+        }
+        status = EBikeStatus.RETIRED;
+        station = null;
+        maintenancePending = false;
+    }
+
     /** Lifecycle 3.3: maintenance → available when the ticket is closed. Other states are left alone. */
     public void restoreToService() {
         if (status == EBikeStatus.MAINTENANCE) {

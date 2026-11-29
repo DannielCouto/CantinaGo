@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Session } from './api'
 import CourierPanel from './CourierPanel'
+import FleetPanel from './FleetPanel'
 import LoginForm from './LoginForm'
 import RulesPanel from './RulesPanel'
 import TechnicianPanel from './TechnicianPanel'
@@ -40,6 +41,9 @@ export default function App() {
         <TicketsPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
       )}
       {session?.user.roles.includes('TECHNICIAN') && <TechnicianPanel token={session.token} />}
+      {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
+        <FleetPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
+      )}
 
       {session?.user.roles.includes('COURIER') ? <CourierPanel token={session.token} /> : <StationBrowser />}
     </main>

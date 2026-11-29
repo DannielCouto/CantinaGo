@@ -211,3 +211,36 @@ export function reportFault(token: string, rentalId: number, description: string
   const body = stationId ? { description, stationId } : { description }
   return request<Rental>(`/api/rentals/${rentalId}/fault`, { method: 'POST', token, body })
 }
+
+export type EBikeStatus = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED'
+
+/** US7.3: a bike as the operator and the manager see it. */
+export interface FleetEBike {
+  code: string
+  type: EBikeType
+  status: EBikeStatus
+  battery: number
+  latitude: number | null
+  longitude: number | null
+  locked: boolean
+  stationId: number | null
+  stationName: string | null
+  lastTelemetryAt: string | null
+  maintenancePending: boolean
+}
+
+export function fetchFleet(token: string): Promise<FleetEBike[]> {
+  return request<FleetEBike[]>('/api/ebikes', { token })
+}
+
+export function registerEBike(token: string, code: string, type: EBikeType, stationId: number): Promise<FleetEBike> {
+  return request<FleetEBike>('/api/ebikes', { method: 'POST', token, body: { code, type, stationId } })
+}
+
+export function changeLifecycle(
+  token: string,
+  code: string,
+  action: 'deactivate' | 'activate' | 'retire',
+): Promise<FleetEBike> {
+  return request<FleetEBike>(`/api/ebikes/${code}/${action}`, { method: 'POST', token })
+}

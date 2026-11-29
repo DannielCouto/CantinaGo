@@ -3,6 +3,7 @@ package pt.ua.cantinago.fleet.domain;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +11,12 @@ import org.springframework.data.jpa.repository.Query;
 public interface EBikeRepository extends JpaRepository<EBike, Long> {
 
     Optional<EBike> findByCode(String code);
+
+    boolean existsByCode(String code);
+
+    /** The station is fetched too, for the fleet view outside the transaction. */
+    @EntityGraph(attributePaths = "station")
+    List<EBike> findAllByOrderByCode();
 
     /** Row lock so two couriers cannot reserve or unlock the same bike at once (4.1, concurrency). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

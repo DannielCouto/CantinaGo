@@ -34,6 +34,10 @@ public class ScenarioReset {
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
+        List<Object> seededIds = seededFleet.stream().map(b -> b.get("id")).toList();
+        jdbc.queryForList("SELECT id FROM ebikes", Long.class).stream()
+                .filter(id -> !seededIds.contains(id))
+                .forEach(id -> jdbc.update("DELETE FROM ebikes WHERE id = ?", id));
         for (Map<String, Object> bike : seededFleet) {
             jdbc.update("UPDATE ebikes SET status = ?, battery = ?, station_id = ?, locked = ?,"
                             + " maintenance_pending = FALSE WHERE id = ?",

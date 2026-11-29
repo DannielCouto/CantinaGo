@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface StationRepository extends JpaRepository<Station, Long> {
 
+    boolean existsByNameIgnoreCase(String name);
+
     /** Row lock so two returns cannot both take the last free dock (BR3). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Station s where s.id = :id")

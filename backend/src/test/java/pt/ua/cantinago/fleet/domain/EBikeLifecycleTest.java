@@ -174,4 +174,58 @@ class EBikeLifecycleTest {
 
         assertThat(bike.getStatus()).isEqualTo(status);
     }
+
+    /** US7.8: the operator deactivates a docked bike; never one in use. */
+    @ParameterizedTest(name = "deactivate {0} -> {1}")
+    @CsvSource({"AVAILABLE, MAINTENANCE", "RESERVED, MAINTENANCE", "MAINTENANCE, MAINTENANCE"})
+    void deactivateSendsToMaintenance(EBikeStatus from, EBikeStatus to) {
+        EBike bike = bike(from, 80);
+
+        bike.deactivate();
+
+        assertThat(bike.getStatus()).isEqualTo(to);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"IN_USE", "RETIRED"})
+    void cannotDeactivateABikeInUseOrRetired(EBikeStatus status) {
+        EBike bike = bike(status, 80);
+
+        assertThatThrownBy(bike::deactivate).isInstanceOf(EBikeNotAvailableException.class);
+        assertThat(bike.getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    void activateReturnsABikeInMaintenanceToService() {
+        EBike bike = bike(EBikeStatus.MAINTENANCE, 80);
+
+        bike.activate();
+
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.AVAILABLE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"AVAILABLE", "RESERVED", "IN_USE", "RETIRED"})
+    void onlyABikeInMaintenanceCanBeActivated(EBikeStatus status) {
+        assertThatThrownBy(() -> bike(status, 80).activate()).isInstanceOf(EBikeNotAvailableException.class);
+    }
+
+    /** US7.8, lifecycle 3.3: any state except in use can be retired; it is final and frees the dock. */
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"AVAILABLE", "RESERVED", "MAINTENANCE"})
+    void retireIsFinalAndFreesTheDock(EBikeStatus status) {
+        EBike bike = bike(status, 80);
+
+        bike.retire();
+
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.RETIRED);
+        assertThat(bike.getStation()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"IN_USE", "RETIRED"})
+    void cannotRetireABikeInUseOrAlreadyRetired(EBikeStatus status) {
+        assertThatThrownBy(() -> bike(status, 80).retire()).isInstanceOf(EBikeNotAvailableException.class);
+    }
 }
+
