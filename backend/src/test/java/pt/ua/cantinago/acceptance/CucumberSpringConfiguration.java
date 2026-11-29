@@ -37,5 +37,6 @@ public class CucumberSpringConfiguration {
         registry.add("cantinago.mqtt.enabled", () -> "true");
         registry.add("cantinago.mqtt.broker-url", CucumberSpringConfiguration::brokerUrl);
         registry.add("cantinago.mqtt.reconnect-delay", () -> "500");
+        registry.add("cantinago.demo-password", () -> Api.DEMO_PASSWORD);
     }
 }
