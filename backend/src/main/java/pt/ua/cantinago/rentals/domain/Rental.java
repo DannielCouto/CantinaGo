@@ -48,6 +48,16 @@ public class Rental {
         this.status = RentalStatus.ACTIVE;
     }
 
+    /** Ends the use at a station. */
+    public void end(long stationId, Instant at) {
+        if (status != RentalStatus.ACTIVE) {
+            throw new IllegalStateException("rental is already " + status);
+        }
+        endStationId = stationId;
+        endedAt = at;
+        status = RentalStatus.ENDED;
+    }
+
     public Long getId() {
         return id;
     }

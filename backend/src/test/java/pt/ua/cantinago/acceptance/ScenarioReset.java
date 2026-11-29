@@ -18,6 +18,9 @@ public class ScenarioReset {
     @Autowired
     private TestClock clock;
 
+    @Autowired
+    private SwitchablePaymentGateway gateway;
+
     @Before(order = 0)
     public void snapshotFleetOnce() {
         if (seededFleet == null) {
@@ -27,6 +30,7 @@ public class ScenarioReset {
 
     @After(order = 0)
     public void restore() {
+        jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
         for (Map<String, Object> bike : seededFleet) {
@@ -35,5 +39,6 @@ public class ScenarioReset {
                     bike.get("id"));
         }
         clock.reset();
+        gateway.decline(false);
     }
 }

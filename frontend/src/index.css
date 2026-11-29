@@ -75,6 +75,7 @@ h2 {
 }
 
 button {
+  min-height: 44px; /* touch target for couriers on the move */
   padding: 0 1rem;
   font: inherit;
   font-weight: 600;
@@ -138,8 +139,7 @@ section + section {
 }
 
 select,
-input,
-button {
+input {
   min-height: 44px; /* touch target for couriers on the move */
   padding: 0 0.75rem;
   font: inherit;
@@ -310,4 +310,21 @@ input {
 
 .mine p {
   margin: 0 0 0.75rem;
+}
+
+.return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.return label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+  flex: 1 1 12rem;
 }

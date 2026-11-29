@@ -1,5 +1,6 @@
 package pt.ua.cantinago.rentals;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,13 +12,16 @@ import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.BikeRef;
 import pt.ua.cantinago.fleet.FleetService;
+import pt.ua.cantinago.payments.PaymentService;
+import pt.ua.cantinago.rentals.domain.Overtime;
 import pt.ua.cantinago.rentals.domain.Rental;
 import pt.ua.cantinago.rentals.domain.RentalRepository;
+import pt.ua.cantinago.rentals.domain.RentalStatus;
 import pt.ua.cantinago.rentals.domain.Reservation;
 import pt.ua.cantinago.rentals.domain.ReservationRepository;
 import pt.ua.cantinago.rentals.domain.ReservationStatus;
 
-/** Reservations and rentals of e-bikes by couriers (US7.1; BR2, BR6, BR7). */
+/** Reservations and rentals of e-bikes by couriers (US7.1, US7.5, US7.6; BR2–BR7). */
 @Service
 public class RentalService {
 
@@ -25,14 +29,16 @@ public class RentalService {
     private final RentalRepository rentals;
     private final FleetService fleet;
     private final UsageRulesService rules;
+    private final PaymentService payments;
     private final Clock clock;
 
     public RentalService(ReservationRepository reservations, RentalRepository rentals, FleetService fleet,
-            UsageRulesService rules, Clock clock) {
+            UsageRulesService rules, PaymentService payments, Clock clock) {
         this.reservations = reservations;
         this.rentals = rentals;
         this.fleet = fleet;
         this.rules = rules;
+        this.payments = payments;
         this.clock = clock;
     }
 
@@ -83,8 +89,31 @@ public class RentalService {
         BikeRef bike = fleet.unlock(ebikeCode, reservation.isPresent());
         reservation.ifPresent(Reservation::convert);
         UsageRules current = rules.current();
-        return rentals.save(
+        Rental rental = rentals.save(
                 new Rental(courierId, bike.id(), bike.code(), bike.stationId(), now, current.maxRentalMinutes()));
+        // BR4: last, so a declined deposit rolls the whole unlock back.
+        payments.chargeDeposit(rental.getId(), current.deposit());
+        return rental;
+    }
+
+    /**
+     * US7.5: ends the use at a station with a free dock (BR3), charges overtime over the limit the
+     * rental started with (BR2, BR5) and refunds the deposit (BR4; damage reports come with US7.2).
+     */
+    @Transactional
+    public Rental returnBike(long courierId, long rentalId, long stationId) {
+        Rental rental = rentals.findById(rentalId)
+                .filter(r -> r.getCourierId() == courierId && r.getStatus() == RentalStatus.ACTIVE)
+                .orElseThrow(() -> new RentalNotFoundException(rentalId));
+        fleet.returnBike(rental.getEbikeId(), stationId);
+        Instant now = clock.instant();
+        rental.end(stationId, now);
+        UsageRules current = rules.current();
+        BigDecimal overtime = Overtime.charge(Duration.between(rental.getStartedAt(), now),
+                rental.getMaxRentalMinutes(), current.overtimeBlockMinutes(), current.overtimeBlockPrice());
+        payments.chargeOvertime(rental.getId(), overtime);
+        payments.refundDeposit(rental.getId());
+        return rental;
     }
 
     @Transactional(readOnly = true)

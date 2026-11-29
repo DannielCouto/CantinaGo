@@ -97,4 +97,25 @@ class EBikeLifecycleTest {
         assertThatThrownBy(() -> bike.unlock(MIN, true)).isInstanceOf(EBikeNotAvailableException.class);
         assertThatThrownBy(() -> bike.unlock(MIN, false)).isInstanceOf(EBikeNotAvailableException.class);
     }
+
+    @Test
+    void returningPutsTheBikeBackAtTheStation() {
+        EBike bike = bike(EBikeStatus.RESERVED, 80);
+        bike.unlock(MIN, true);
+        Station biblioteca = new Station("Biblioteca", 40.63, -8.66, 10);
+
+        bike.returnTo(biblioteca);
+
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.AVAILABLE);
+        assertThat(bike.getStation()).isSameAs(biblioteca);
+        assertThat(bike.isLocked()).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"AVAILABLE", "RESERVED", "MAINTENANCE", "RETIRED"})
+    void onlyABikeInUseCanBeReturned(EBikeStatus status) {
+        EBike bike = bike(status, 80);
+
+        assertThatThrownBy(() -> bike.returnTo(deti)).isInstanceOf(EBikeNotAvailableException.class);
+    }
 }

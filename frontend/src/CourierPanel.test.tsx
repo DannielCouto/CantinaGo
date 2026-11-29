@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import CourierPanel from './CourierPanel'
 
-const stations = [{ id: 1, name: 'DETI (edifício 4)', latitude: 40.63, longitude: -8.66, capacity: 10 }]
+const stations = [
+  { id: 1, name: 'DETI (edifício 4)', latitude: 40.63, longitude: -8.66, capacity: 10 },
+  { id: 2, name: 'Biblioteca', latitude: 40.63, longitude: -8.66, capacity: 10 },
+]
 const bikes = [{ code: 'EB-01', type: 'NORMAL', status: 'AVAILABLE', battery: 92 }]
 const reservation = {
   id: 11,
@@ -21,6 +24,11 @@ const rental = {
   endStationId: null,
   endedAt: null,
   status: 'ACTIVE',
+  durationMinutes: null,
+  deposit: 10,
+  depositRefunded: null,
+  overtime: null,
+  overtimeStatus: null,
 }
 
 type Handler = (init?: RequestInit) => Response
@@ -113,5 +121,54 @@ describe('CourierPanel (US7.1)', () => {
     expect(await screen.findByText(/Em uso: EB-01/)).toBeInTheDocument()
     const list = await screen.findByRole('list', { name: 'E-bikes reserváveis' })
     expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('returns the e-bike at a station and shows what was charged (US7.5, US7.6)', async () => {
+    const ended = {
+      ...rental,
+      status: 'ENDED',
+      endStationId: 2,
+      endedAt: '2026-11-24T14:25:00Z',
+      durationMinutes: 140,
+      depositRefunded: 10,
+      overtime: 1,
+      overtimeStatus: 'ACCEPTED',
+    }
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/rentals/active': () => Response.json(rental),
+      'PATCH /api/rentals/21': () => Response.json(ended),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await screen.findByText(/Em uso: EB-01/)
+    await user.selectOptions(screen.getByLabelText('Estação de devolução'), '2')
+    await user.click(screen.getByRole('button', { name: 'Devolver' }))
+
+    const summary = await screen.findByRole('status')
+    expect(summary).toHaveTextContent('Devolveste a EB-01 ao fim de 140 min')
+    expect(summary).toHaveTextContent('depósito devolvido: 10,00 €')
+    expect(summary).toHaveTextContent('overtime: 1,00 €')
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+    expect(JSON.parse(String(patch[1]!.body))).toEqual({ endStationId: 2 })
+  })
+
+  it('shows that a full station refuses the return (BR3)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/rentals/active': () => Response.json(rental),
+      'PATCH /api/rentals/21': () =>
+        Response.json({ status: 409, detail: 'Station Biblioteca has no free dock' }, { status: 409 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await screen.findByText(/Em uso: EB-01/)
+    await user.selectOptions(screen.getByLabelText('Estação de devolução'), '2')
+    await user.click(screen.getByRole('button', { name: 'Devolver' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Station Biblioteca has no free dock')
+    expect(screen.getByText(/Em uso: EB-01/)).toBeInTheDocument()
   })
 })

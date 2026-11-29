@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.domain.EBike;
@@ -61,6 +63,33 @@ class FleetServiceTest {
         when(stations.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> fleet.changeCapacity(99L, 6)).isInstanceOf(StationNotFoundException.class);
+    }
+
+    /** BR3: a rental only ends at a station with a free dock. */
+    @ParameterizedTest(name = "{0} of {1} docks taken -> accepted={2}")
+    @CsvSource({"9, 10, true", "10, 10, false", "8, 6, false", "5, 6, true", "0, 0, false"})
+    void br3ReturnNeedsAFreeDock(long occupied, int capacity, boolean accepted) {
+        Station station = new Station("Biblioteca", 40.63, -8.66, capacity);
+        EBike bike = new EBike("EB-07", EBikeType.NORMAL, EBikeStatus.IN_USE, 60, null);
+        when(stations.findByIdForUpdate(2L)).thenReturn(Optional.of(station));
+        when(ebikes.findByIdForUpdate(7L)).thenReturn(Optional.of(bike));
+        when(ebikes.countByStationIdAndStatusNot(2L, EBikeStatus.RETIRED)).thenReturn(occupied);
+
+        if (accepted) {
+            fleet.returnBike(7L, 2L);
+            assertThat(bike.getStatus()).isEqualTo(EBikeStatus.AVAILABLE);
+            assertThat(bike.getStation()).isSameAs(station);
+        } else {
+            assertThatThrownBy(() -> fleet.returnBike(7L, 2L)).isInstanceOf(StationFullException.class);
+            assertThat(bike.getStatus()).isEqualTo(EBikeStatus.IN_USE);
+        }
+    }
+
+    @Test
+    void returningToAnUnknownStationFails() {
+        when(stations.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> fleet.returnBike(7L, 99L)).isInstanceOf(StationNotFoundException.class);
     }
 
     private static UsageRules withMinBattery(int min) {

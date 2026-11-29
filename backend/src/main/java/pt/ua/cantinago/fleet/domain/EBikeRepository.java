@@ -22,6 +22,9 @@ public interface EBikeRepository extends JpaRepository<EBike, Long> {
 
     List<EBike> findByStationIdOrderByCode(Long stationId);
 
+    /** BR3: docks taken at a station (retired bikes no longer take a dock). */
+    long countByStationIdAndStatusNot(Long stationId, EBikeStatus status);
+
     @Query("select b.station.id from EBike b where b.code = :code")
     Long findStationIdByCode(String code);
 }

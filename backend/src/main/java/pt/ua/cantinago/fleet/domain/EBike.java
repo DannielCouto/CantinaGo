@@ -88,6 +88,16 @@ public class EBike {
         station = null;
     }
 
+    /** End of a use: in use → available, docked and locked at the station (BR3 checked by the caller). */
+    public void returnTo(Station dock) {
+        if (status != EBikeStatus.IN_USE) {
+            throw new EBikeNotAvailableException(code, "is not in use (" + status + ")");
+        }
+        status = EBikeStatus.AVAILABLE;
+        station = dock;
+        locked = true;
+    }
+
     private void requireReservable(int minBattery) {
         if (status != EBikeStatus.AVAILABLE) {
             throw new EBikeNotAvailableException(code, "is not available (" + status + ")");

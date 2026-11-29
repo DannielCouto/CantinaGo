@@ -18,7 +18,7 @@ import org.testcontainers.utility.MountableFile;
 @Import(CucumberSpringConfiguration.Clocks.class)
 public class CucumberSpringConfiguration {
 
-    /** Scenarios move time forward (BR6) through this clock instead of the system one. */
+    /** Scenarios move time forward (BR6) and make the gateway decline (BR4) through these beans. */
     @TestConfiguration
     static class Clocks {
 
@@ -26,6 +26,12 @@ public class CucumberSpringConfiguration {
         @Primary
         TestClock testClock() {
             return new TestClock();
+        }
+
+        @Bean
+        @Primary
+        SwitchablePaymentGateway testPaymentGateway() {
+            return new SwitchablePaymentGateway();
         }
     }
 

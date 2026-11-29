@@ -1,0 +1,111 @@
+package pt.ua.cantinago.payments;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import pt.ua.cantinago.payments.domain.Charge;
+import pt.ua.cantinago.payments.domain.ChargeRepository;
+import pt.ua.cantinago.payments.domain.ChargeStatus;
+import pt.ua.cantinago.payments.domain.ChargeType;
+
+/**
+ * Charges for rentals (BR4, BR5). Calls run inside the caller's transaction; if that transaction
+ * rolls back after the gateway took money, the charge is refunded so no inconsistent charge is left
+ * behind (Product Specs, 4.1).
+ */
+@Service
+public class PaymentService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
+    private final PaymentGateway gateway;
+    private final ChargeRepository charges;
+    private final Clock clock;
+
+    public PaymentService(PaymentGateway gateway, ChargeRepository charges, Clock clock) {
+        this.gateway = gateway;
+        this.charges = charges;
+        this.clock = clock;
+    }
+
+    /** BR4: charged when a rental starts. A declined deposit stops the unlock. */
+    @Transactional
+    public Charge chargeDeposit(long rentalId, BigDecimal amount) {
+        if (amount.signum() == 0) {
+            return charges.save(Charge.of(ChargeType.DEPOSIT, amount, rentalId, clock.instant(),
+                    GatewayResult.accepted(null)));
+        }
+        GatewayResult result = gateway.charge("rental-" + rentalId + "-deposit", amount);
+        if (!result.accepted()) {
+            throw new PaymentDeclinedException(result.reason());
+        }
+        refundIfRolledBack(result.gatewayRef(), amount);
+        return charges.save(Charge.of(ChargeType.DEPOSIT, amount, rentalId, clock.instant(), result));
+    }
+
+    /** BR4: the deposit goes back at the end of the rental. Idempotent. */
+    @Transactional
+    public Optional<Charge> refundDeposit(long rentalId) {
+        Optional<Charge> deposit = charges.findByRentalIdAndType(rentalId, ChargeType.DEPOSIT)
+                .filter(c -> c.getStatus() == ChargeStatus.ACCEPTED);
+        if (deposit.isEmpty() || charges.findByRentalIdAndType(rentalId, ChargeType.DEPOSIT_REFUND).isPresent()) {
+            return Optional.empty();
+        }
+        Charge d = deposit.get();
+        GatewayResult result = d.getGatewayRef() == null
+                ? GatewayResult.accepted(null)
+                : gateway.refund(d.getGatewayRef(), d.getAmount());
+        return Optional.of(charges.save(
+                Charge.of(ChargeType.DEPOSIT_REFUND, d.getAmount(), rentalId, clock.instant(), result)));
+    }
+
+    /**
+     * BR5: charged at the end of the rental. A declined overtime does not undo the return; it is
+     * kept as declined to collect later.
+     */
+    @Transactional
+    public Optional<Charge> chargeOvertime(long rentalId, BigDecimal amount) {
+        if (amount.signum() <= 0) {
+            return Optional.empty();
+        }
+        GatewayResult result = gateway.charge("rental-" + rentalId + "-overtime", amount);
+        if (result.accepted()) {
+            refundIfRolledBack(result.gatewayRef(), amount);
+        } else {
+            log.warn("Overtime of {} EUR for rental {} declined: {}", amount, rentalId, result.reason());
+        }
+        return Optional.of(charges.save(Charge.of(ChargeType.OVERTIME, amount, rentalId, clock.instant(), result)));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Charge> forRental(long rentalId) {
+        return charges.findByRentalIdOrderById(rentalId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Charge> forRentals(List<Long> rentalIds) {
+        return rentalIds.isEmpty() ? List.of() : charges.findByRentalIdInOrderById(rentalIds);
+    }
+
+    private void refundIfRolledBack(String gatewayRef, BigDecimal amount) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    log.warn("Transaction rolled back after charge {}; refunding {} EUR", gatewayRef, amount);
+                    gateway.refund(gatewayRef, amount);
+                }
+            }
+        });
+    }
+}

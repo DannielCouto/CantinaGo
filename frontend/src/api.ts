@@ -123,7 +123,13 @@ export interface Rental {
   maxRentalMinutes: number
   endStationId: number | null
   endedAt: string | null
+  durationMinutes: number | null
   status: 'ACTIVE' | 'ENDED'
+  /** Amounts in EUR; null when there was no such charge. */
+  deposit: number | null
+  depositRefunded: number | null
+  overtime: number | null
+  overtimeStatus: 'ACCEPTED' | 'DECLINED' | null
 }
 
 /** 204 means "none". */
@@ -145,4 +151,9 @@ export function cancelReservation(token: string, id: number): Promise<void> {
 
 export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
   return request<Rental>('/api/rentals', { method: 'POST', token, body: { ebikeCode } })
+}
+
+/** US7.5: ends the use at a station; 409 when the station is full (BR3). */
+export function returnEBike(token: string, rentalId: number, endStationId: number): Promise<Rental> {
+  return request<Rental>(`/api/rentals/${rentalId}`, { method: 'PATCH', token, body: { endStationId } })
 }

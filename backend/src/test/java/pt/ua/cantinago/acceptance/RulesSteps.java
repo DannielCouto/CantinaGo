@@ -3,6 +3,7 @@ package pt.ua.cantinago.acceptance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.cucumber.java.After;
+import io.cucumber.java.pt.Dado;
 import io.cucumber.java.pt.Entao;
 import io.cucumber.java.pt.Quando;
 import java.util.HashMap;
@@ -28,12 +29,33 @@ public class RulesSteps {
     private UsageRules originalRules;
     private final Map<Long, Integer> originalCapacity = new HashMap<>();
 
+    @Dado("que a duração máxima de uso é {int} minutos")
+    public void maxDurationIs(int minutes) {
+        UsageRules current = rules.current();
+        if (originalRules == null) {
+            originalRules = current;
+        }
+        rules.update(new UsageRules(minutes, current.minBattery(), current.reservationMinutes(), current.deposit(),
+                current.overtimeBlockMinutes(), current.overtimeBlockPrice(), current.safetyTrainingRequired()));
+    }
+
+    @Quando("define a duração máxima para {int} minutos")
+    public void setsMaxDuration(int minutes) {
+        put(minutes, rules.current().minBattery());
+    }
+
     @Quando("define a bateria mínima para {int} %")
     public void setsMinBattery(int minBattery) {
+        put(rules.current().maxRentalMinutes(), minBattery);
+    }
+
+    private void put(int maxRentalMinutes, int minBattery) {
         UsageRules current = rules.current();
-        originalRules = current;
+        if (originalRules == null) {
+            originalRules = current;
+        }
         Map<String, Object> body = new HashMap<>(Map.of(
-                "maxRentalMinutes", current.maxRentalMinutes(),
+                "maxRentalMinutes", maxRentalMinutes,
                 "minBattery", minBattery,
                 "reservationMinutes", current.reservationMinutes(),
                 "deposit", current.deposit(),

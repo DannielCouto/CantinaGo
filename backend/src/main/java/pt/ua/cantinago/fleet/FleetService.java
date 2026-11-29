@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.domain.EBike;
 import pt.ua.cantinago.fleet.domain.EBikeRepository;
+import pt.ua.cantinago.fleet.domain.EBikeStatus;
 import pt.ua.cantinago.fleet.domain.EBikeType;
 import pt.ua.cantinago.fleet.domain.Station;
 import pt.ua.cantinago.fleet.domain.StationRepository;
@@ -81,6 +82,18 @@ public class FleetService {
         Station pickedUpAt = bike.getStation();
         bike.unlock(rules.current().minBattery(), reservedByCaller);
         return ref(bike, pickedUpAt);
+    }
+
+    /** US7.5, BR3: ends a use at a station with a free dock. */
+    @Transactional
+    public void returnBike(long ebikeId, long stationId) {
+        Station station = stations.findByIdForUpdate(stationId)
+                .orElseThrow(() -> new StationNotFoundException(stationId));
+        if (ebikes.countByStationIdAndStatusNot(stationId, EBikeStatus.RETIRED) >= station.getCapacity()) {
+            throw new StationFullException(station.getName());
+        }
+        EBike bike = ebikes.findByIdForUpdate(ebikeId).orElseThrow(() -> new EBikeNotFoundException("#" + ebikeId));
+        bike.returnTo(station);
     }
 
     private EBike lock(String code) {

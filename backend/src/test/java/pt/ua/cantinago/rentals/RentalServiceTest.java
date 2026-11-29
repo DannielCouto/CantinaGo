@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,13 +21,17 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.BikeRef;
 import pt.ua.cantinago.fleet.FleetService;
+import pt.ua.cantinago.fleet.StationFullException;
+import pt.ua.cantinago.payments.PaymentService;
 import pt.ua.cantinago.fleet.domain.EBikeType;
 import pt.ua.cantinago.rentals.domain.Rental;
 import pt.ua.cantinago.rentals.domain.RentalRepository;
+import pt.ua.cantinago.rentals.domain.RentalStatus;
 import pt.ua.cantinago.rentals.domain.Reservation;
 import pt.ua.cantinago.rentals.domain.ReservationRepository;
 import pt.ua.cantinago.rentals.domain.ReservationStatus;
@@ -40,17 +46,25 @@ class RentalServiceTest {
     private final RentalRepository rentals = mock(RentalRepository.class);
     private final FleetService fleet = mock(FleetService.class);
     private final UsageRulesService rules = mock(UsageRulesService.class);
+    private final PaymentService payments = mock(PaymentService.class);
+    private final MutableClock clock = new MutableClock(NOW);
     private RentalService service;
 
     @BeforeEach
     void setUp() {
-        service = new RentalService(reservations, rentals, fleet, rules, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new RentalService(reservations, rentals, fleet, rules, payments, clock);
         when(rules.current()).thenReturn(
                 new UsageRules(120, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true));
         when(reservations.findByCourierIdAndStatus(TIAGO, ReservationStatus.ACTIVE)).thenReturn(Optional.empty());
         when(rentals.findActiveByCourierId(TIAGO)).thenReturn(Optional.empty());
         when(reservations.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(rentals.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(rentals.save(any())).thenAnswer(inv -> {
+            Rental r = inv.getArgument(0);
+            if (r.getId() == null) {
+                ReflectionTestUtils.setField(r, "id", 21L);
+            }
+            return r;
+        });
     }
 
     @Test
@@ -184,6 +198,118 @@ class RentalServiceTest {
 
         assertThatThrownBy(() -> service.unlock(TIAGO, "EB-08")).isInstanceOf(CourierBusyException.class);
         verify(fleet, never()).unlock(anyString(), anyBoolean());
+    }
+
+    /** BR4: the deposit is charged when the use starts. */
+    @Test
+    void br4UnlockChargesTheDeposit() {
+        when(fleet.unlock("EB-07", false)).thenReturn(EB07);
+
+        service.unlock(TIAGO, "EB-07");
+
+        verify(payments).chargeDeposit(21L, new BigDecimal("10.00"));
+    }
+
+    @Test
+    void returnEndsTheRentalAtTheStation() {
+        Rental rental = startedRental();
+        clock.advance(Duration.ofMinutes(40));
+
+        Rental ended = service.returnBike(TIAGO, 21L, 2L);
+
+        assertThat(ended.getStatus()).isEqualTo(RentalStatus.ENDED);
+        assertThat(ended.getEndStationId()).isEqualTo(2L);
+        assertThat(ended.getEndedAt()).isEqualTo(NOW.plus(Duration.ofMinutes(40)));
+        verify(fleet).returnBike(7L, 2L);
+        assertThat(rental).isSameAs(ended);
+    }
+
+    @Test
+    void br4ReturnRefundsTheDeposit() {
+        startedRental();
+        clock.advance(Duration.ofMinutes(40));
+
+        service.returnBike(TIAGO, 21L, 2L);
+
+        verify(payments).refundDeposit(21L);
+    }
+
+    /** C7: returned after 140 minutes with a 120-minute limit, two blocks of overtime (1.00 EUR). */
+    @Test
+    void br5ReturnChargesOvertime() {
+        startedRental();
+        clock.advance(Duration.ofMinutes(140));
+
+        service.returnBike(TIAGO, 21L, 2L);
+
+        verify(payments).chargeOvertime(21L, new BigDecimal("1.00"));
+    }
+
+    /** BR2: the limit of the rental's start applies, even if the rules changed since. */
+    @Test
+    void br2OvertimeUsesTheLimitOfTheRentalStart() {
+        startedRental();
+        when(rules.current()).thenReturn(
+                new UsageRules(150, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true));
+        clock.advance(Duration.ofMinutes(140));
+
+        service.returnBike(TIAGO, 21L, 2L);
+
+        verify(payments).chargeOvertime(21L, new BigDecimal("1.00"));
+    }
+
+    @Test
+    void returnToAFullStationKeepsTheRentalActive() {
+        Rental rental = startedRental();
+        doThrow(new StationFullException("Biblioteca")).when(fleet).returnBike(7L, 2L);
+
+        assertThatThrownBy(() -> service.returnBike(TIAGO, 21L, 2L)).isInstanceOf(StationFullException.class);
+        assertThat(rental.getStatus()).isEqualTo(RentalStatus.ACTIVE);
+        verify(payments, never()).refundDeposit(anyLong());
+    }
+
+    @Test
+    void cannotReturnAnotherCouriersRental() {
+        Rental other = new Rental(99L, 7L, "EB-07", 3L, NOW, 120);
+        when(rentals.findById(21L)).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> service.returnBike(TIAGO, 21L, 2L)).isInstanceOf(RentalNotFoundException.class);
+        verify(fleet, never()).returnBike(anyLong(), anyLong());
+    }
+
+    private Rental startedRental() {
+        Rental rental = new Rental(TIAGO, 7L, "EB-07", 3L, NOW, 120);
+        ReflectionTestUtils.setField(rental, "id", 21L);
+        when(rentals.findById(21L)).thenReturn(Optional.of(rental));
+        return rental;
+    }
+
+    /** A clock the tests move forward. */
+    private static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant start) {
+            now = start;
+        }
+
+        void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     private static Rental activeRental(String code) {
