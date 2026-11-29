@@ -111,3 +111,36 @@ describe('StaffPanel queue (US4.1, US4.2)', () => {
   })
 })
 
+describe('StaffPanel pickup (US4.3)', () => {
+  it('reads the courier QR to hand over the bag', async () => {
+    const assigned = {
+      id: 101,
+      status: 'ASSIGNED',
+      lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
+      location: 'Edifício 4 — DETI, 4.2.15',
+      deliverAt: '2026-11-24T13:05:00Z',
+      createdAt: '2026-11-24T10:50:00Z',
+      readyAt: '2026-11-24T12:50:00Z',
+      courierId: 6,
+    }
+    const fetchMock = mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () => Response.json([assigned]),
+      'POST /api/orders/101/pickup': () => Response.json({ ...assigned, status: 'PICKED_UP' }),
+    })
+    const user = userEvent.setup()
+
+    render(<StaffPanel token="t" />)
+    await user.type(await screen.findByLabelText('QR do estafeta para #101'), 'pickup-token-abc')
+    await user.click(screen.getByRole('button', { name: 'Entregar #101 ao estafeta' }))
+
+    const post = await vi.waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => url === '/api/orders/101/pickup')
+      if (!call) throw new Error('not yet')
+      return call
+    })
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ token: 'pickup-token-abc' })
+  })
+})
+

@@ -121,6 +121,42 @@ public class Order {
         return paid;
     }
 
+    /** US6.1: ready → assigned to the courier who accepted it. */
+    public void assign(long courier, Instant at) {
+        require(OrderStatus.READY);
+        courierId = courier;
+        assignedAt = at;
+        status = OrderStatus.ASSIGNED;
+    }
+
+    /** US4.3: assigned → picked up, when the staff reads this order's QR from the courier. */
+    public void pickUp(String token, Instant at) {
+        require(OrderStatus.ASSIGNED);
+        if (!pickupToken.equals(token)) {
+            throw new WrongCodeException("That QR is not the one of order " + id);
+        }
+        pickedUpAt = at;
+        status = OrderStatus.PICKED_UP;
+    }
+
+    /** US3.7: picked up → delivered, with the code the customer gives the courier. */
+    public void deliver(long courier, String code, Instant at) {
+        require(OrderStatus.PICKED_UP);
+        if (courierId == null || courierId != courier) {
+            throw new IllegalStateException("Order " + id + " is not assigned to you");
+        }
+        if (!deliveryCode.equals(code)) {
+            throw new WrongCodeException("Wrong delivery code");
+        }
+        deliveredAt = at;
+        status = OrderStatus.DELIVERED;
+    }
+
+    /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */
+    public BigDecimal courierEarning() {
+        return status == OrderStatus.DELIVERED ? deliveryFee.add(tip) : BigDecimal.ZERO.setScale(2);
+    }
+
     private void require(OrderStatus expected) {
         if (status != expected) {
             throw new IllegalStateException("Order " + id + " is " + status + ", not " + expected);

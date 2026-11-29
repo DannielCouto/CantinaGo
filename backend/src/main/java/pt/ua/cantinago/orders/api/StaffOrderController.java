@@ -1,5 +1,7 @@
 package pt.ua.cantinago.orders.api;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -7,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.orders.OrderService;
 
@@ -29,6 +32,15 @@ public class StaffOrderController {
     @PostMapping("/api/orders/{id}/ready")
     public QueueOrderDto ready(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return QueueOrderDto.from(orders.markReady(staffId(jwt), id));
+    }
+
+    public record PickupRequest(@NotBlank String token) {}
+
+    /** US4.3: the staff reads the courier's QR to hand over the right bag. */
+    @PostMapping("/api/orders/{id}/pickup")
+    public QueueOrderDto pickUp(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+            @Valid @RequestBody PickupRequest req) {
+        return QueueOrderDto.from(orders.pickUp(staffId(jwt), id, req.token()));
     }
 
     private static long staffId(Jwt jwt) {

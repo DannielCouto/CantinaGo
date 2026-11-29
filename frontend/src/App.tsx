@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Session } from './api'
 import CourierPanel from './CourierPanel'
 import CustomerPanel from './CustomerPanel'
+import DeliveriesPanel from './DeliveriesPanel'
 import FleetPanel from './FleetPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
@@ -51,6 +52,7 @@ export default function App() {
         <FleetPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
       )}
 
+      {session?.user.roles.includes('COURIER') && <DeliveriesPanel token={session.token} />}
       {session?.user.roles.includes('COURIER') ? <CourierPanel token={session.token} /> : <StationBrowser />}
     </main>
   )

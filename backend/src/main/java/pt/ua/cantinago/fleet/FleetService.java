@@ -74,6 +74,12 @@ public class FleetService {
         return ebikes.save(new EBike(code, type, EBikeStatus.AVAILABLE, 100, station));
     }
 
+    /** BR8: the type of an e-bike (normal or cargo). */
+    @Transactional(readOnly = true)
+    public EBikeType typeOf(long ebikeId) {
+        return ebikes.findById(ebikeId).map(EBike::getType).orElseThrow(() -> new EBikeNotFoundException("#" + ebikeId));
+    }
+
     /** US7.3: the whole fleet, for the operator and the service manager. */
     @Transactional(readOnly = true)
     public List<EBike> allEBikes() {

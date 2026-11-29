@@ -4,6 +4,7 @@ import {
   fetchMyVendors,
   fetchQueue,
   markReady,
+  pickUpOrder,
   setSoldOut,
   type Product,
   type QueuedOrder,
@@ -28,6 +29,7 @@ export default function StaffPanel({ token }: Props) {
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [menu, setMenu] = useState<Product[]>([])
   const [queue, setQueue] = useState<QueuedOrder[]>([])
+  const [qr, setQr] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -71,6 +73,16 @@ export default function StaffPanel({ token }: Props) {
     }
   }
 
+  async function handOver(o: QueuedOrder) {
+    setError(null)
+    try {
+      const saved = await pickUpOrder(token, o.id, (qr[o.id] ?? '').trim())
+      setQueue((list) => list.filter((x) => x.id !== saved.id))
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
   async function toggle(p: Product) {
     if (!vendor) return
     setError(null)
@@ -106,6 +118,26 @@ export default function StaffPanel({ token }: Props) {
               <button type="button" onClick={() => ready(o)} aria-label={`Pronto #${o.id}`}>
                 Marcar como pronto
               </button>
+            )}
+            {o.status === 'ASSIGNED' && (
+              <form
+                className="close-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  handOver(o)
+                }}
+              >
+                <input
+                  aria-label={`QR do estafeta para #${o.id}`}
+                  placeholder="Ler o QR do estafeta"
+                  value={qr[o.id] ?? ''}
+                  onChange={(e) => setQr({ ...qr, [o.id]: e.target.value })}
+                  required
+                />
+                <button type="submit" aria-label={`Entregar #${o.id} ao estafeta`}>
+                  Entregar ao estafeta
+                </button>
+              </form>
             )}
           </li>
         ))}

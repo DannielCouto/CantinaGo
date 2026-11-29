@@ -378,3 +378,64 @@ export function markReady(token: string, orderId: number): Promise<QueuedOrder> 
 export function cancelOrder(token: string, orderId: number): Promise<Order> {
   return request<Order>(`/api/orders/${orderId}/cancel`, { method: 'POST', token })
 }
+
+export interface Offer {
+  orderId: number
+  vendorName: string
+  location: string
+  deliverAt: string
+  /** Fee plus tip: what the courier earns (BR14). */
+  fee: number
+  /** BR17: accept before this. */
+  expiresAt: string
+}
+
+/** The courier's view of an order: the pickup QR token, never the customer's code. */
+export interface CourierOrder {
+  id: number
+  vendorName: string
+  status: OrderStatus
+  lines: OrderLine[]
+  location: string
+  latitude: number
+  longitude: number
+  deliverAt: string
+  fee: number
+  tip: number
+  pickupToken: string
+}
+
+export interface Earnings {
+  deliveries: { orderId: number; vendorName: string; deliveredAt: string; fee: number; tip: number; earning: number }[]
+  today: number
+  thisMonth: number
+  total: number
+}
+
+export async function requestOffer(token: string): Promise<Offer | null> {
+  return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
+}
+
+export function acceptOffer(token: string, orderId: number): Promise<CourierOrder> {
+  return request<CourierOrder>(`/api/deliveries/${orderId}/accept`, { method: 'POST', token })
+}
+
+export function refuseOffer(token: string, orderId: number): Promise<void> {
+  return request<void>(`/api/deliveries/${orderId}/refuse`, { method: 'POST', token })
+}
+
+export function fetchCarrying(token: string): Promise<CourierOrder[]> {
+  return request<CourierOrder[]>('/api/deliveries', { token })
+}
+
+export function deliverOrder(token: string, orderId: number, code: string): Promise<CourierOrder> {
+  return request<CourierOrder>(`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
+}
+
+export function fetchEarnings(token: string): Promise<Earnings> {
+  return request<Earnings>('/api/earnings', { token })
+}
+
+export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
+  return request<QueuedOrder>(`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
+}
