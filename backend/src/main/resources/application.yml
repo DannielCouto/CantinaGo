@@ -24,8 +24,6 @@ management:
         enabled: true
 
 cantinago:
-  rules:
-    min-battery: 20
   mqtt:
     enabled: ${MQTT_ENABLED:true}
     broker-url: ${MQTT_URL:tcp://localhost:1883}

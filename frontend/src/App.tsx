@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Session } from './api'
 import LoginForm from './LoginForm'
+import RulesPanel from './RulesPanel'
 import StationBrowser from './StationBrowser'
 import { loadSession, saveSession } from './session'
 
@@ -30,6 +31,8 @@ export default function App() {
           <LoginForm onLogin={changeSession} />
         )}
       </header>
+
+      {session?.user.roles.includes('MANAGER') && <RulesPanel token={session.token} />}
 
       <StationBrowser />
     </main>

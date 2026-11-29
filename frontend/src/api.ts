@@ -84,3 +84,25 @@ export function fetchReservableEBikes(stationId: number, type?: EBikeType): Prom
   const query = type ? `?type=${type}` : ''
   return getJson<EBike[]>(`/api/stations/${stationId}/ebikes${query}`)
 }
+
+export interface UsageRules {
+  maxRentalMinutes: number
+  minBattery: number
+  reservationMinutes: number
+  deposit: number
+  overtimeBlockMinutes: number
+  overtimeBlockPrice: number
+  safetyTrainingRequired: boolean
+}
+
+export function fetchRules(token: string): Promise<UsageRules> {
+  return request<UsageRules>('/api/rules', { token })
+}
+
+export function updateRules(token: string, rules: UsageRules): Promise<UsageRules> {
+  return request<UsageRules>('/api/rules', { method: 'PUT', token, body: rules })
+}
+
+export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
+  return request<Station>(`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
+}

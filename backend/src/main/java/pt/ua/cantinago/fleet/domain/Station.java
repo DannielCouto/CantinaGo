@@ -49,4 +49,11 @@ public class Station {
     public int getCapacity() {
         return capacity;
     }
+
+    public void setCapacity(int capacity) {
+        if (capacity < 0) {
+            throw new IllegalArgumentException("capacity must not be negative, got " + capacity);
+        }
+        this.capacity = capacity;
+    }
 }
