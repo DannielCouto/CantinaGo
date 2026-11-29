@@ -36,7 +36,8 @@ public class RulesSteps {
             originalRules = current;
         }
         rules.update(new UsageRules(minutes, current.minBattery(), current.reservationMinutes(), current.deposit(),
-                current.overtimeBlockMinutes(), current.overtimeBlockPrice(), current.safetyTrainingRequired()));
+                current.overtimeBlockMinutes(), current.overtimeBlockPrice(), current.safetyTrainingRequired(),
+                current.slaNormalHours(), current.slaCriticalHours()));
     }
 
     @Quando("define a duração máxima para {int} minutos")
@@ -61,7 +62,9 @@ public class RulesSteps {
                 "deposit", current.deposit(),
                 "overtimeBlockMinutes", current.overtimeBlockMinutes(),
                 "overtimeBlockPrice", current.overtimeBlockPrice(),
-                "safetyTrainingRequired", current.safetyTrainingRequired()));
+                "safetyTrainingRequired", current.safetyTrainingRequired(),
+                "slaNormalHours", current.slaNormalHours(),
+                "slaCriticalHours", current.slaCriticalHours()));
         ResponseEntity<String> res = api.asCurrent(api.client().put().uri("/api/rules").body(body))
                 .retrieve().toEntity(String.class);
         api.remember(res.getStatusCode(), null);

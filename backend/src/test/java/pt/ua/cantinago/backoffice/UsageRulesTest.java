@@ -39,10 +39,17 @@ class UsageRulesTest {
         check(valid, () -> rules(120, 20, 15, deposit, 15, blockPrice));
     }
 
+    @ParameterizedTest(name = "SLA normal {0} h / critical {1} h -> valid={2}")
+    @CsvSource({"24, 4, true", "1, 1, true", "0, 4, false", "24, 0, false"})
+    void slaDeadlinesArePositive(int normalHours, int criticalHours, boolean valid) {
+        check(valid, () -> new UsageRules(120, 20, 15, BigDecimal.TEN, 15, BigDecimal.ONE, true, normalHours,
+                criticalHours));
+    }
+
     private static UsageRules rules(int maxMinutes, int minBattery, int reservationMinutes, String deposit,
             int blockMinutes, String blockPrice) {
         return new UsageRules(maxMinutes, minBattery, reservationMinutes, new BigDecimal(deposit), blockMinutes,
-                new BigDecimal(blockPrice), true);
+                new BigDecimal(blockPrice), true, 24, 4);
     }
 
     private static void check(boolean valid, Runnable build) {

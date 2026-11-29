@@ -124,7 +124,7 @@ export interface Rental {
   endStationId: number | null
   endedAt: string | null
   durationMinutes: number | null
-  status: 'ACTIVE' | 'ENDED'
+  status: 'ACTIVE' | 'ENDED' | 'CANCELLED'
   /** Amounts in EUR; null when there was no such charge. */
   deposit: number | null
   depositRefunded: number | null
@@ -156,4 +156,58 @@ export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
 /** US7.5: ends the use at a station; 409 when the station is full (BR3). */
 export function returnEBike(token: string, rentalId: number, endStationId: number): Promise<Rental> {
   return request<Rental>(`/api/rentals/${rentalId}`, { method: 'PATCH', token, body: { endStationId } })
+}
+
+export type Severity = 'NORMAL' | 'CRITICAL'
+
+export interface Ticket {
+  id: number
+  ebikeCode: string
+  severity: Severity
+  description: string
+  source: 'OPERATOR' | 'COURIER' | 'TELEMETRY'
+  openedAt: string
+  slaDeadline: string
+  technicianId: number | null
+  status: 'OPEN' | 'ASSIGNED' | 'CLOSED'
+  closedAt: string | null
+  intervention: string | null
+  repairMinutes: number | null
+  /** Past the SLA deadline (BR9). */
+  overdue: boolean
+}
+
+export interface Technician {
+  id: number
+  name: string
+}
+
+export function fetchOpenTickets(token: string): Promise<Ticket[]> {
+  return request<Ticket[]>('/api/tickets', { token })
+}
+
+export function fetchTechnicians(token: string): Promise<Technician[]> {
+  return request<Technician[]>('/api/tickets/technicians', { token })
+}
+
+export function openTicket(token: string, ebikeCode: string, severity: Severity, description: string): Promise<Ticket> {
+  return request<Ticket>('/api/tickets', { method: 'POST', token, body: { ebikeCode, severity, description } })
+}
+
+export function assignTicket(token: string, id: number, technicianId: number): Promise<Ticket> {
+  return request<Ticket>(`/api/tickets/${id}/technician`, { method: 'PUT', token, body: { technicianId } })
+}
+
+export function fetchMyTickets(token: string): Promise<Ticket[]> {
+  return request<Ticket[]>('/api/tickets/mine', { token })
+}
+
+export function closeTicket(token: string, id: number, intervention: string): Promise<Ticket> {
+  return request<Ticket>(`/api/tickets/${id}/close`, { method: 'POST', token, body: { intervention } })
+}
+
+/** US7.2: stationId is where the bike was left; not needed in the first 5 minutes. */
+export function reportFault(token: string, rentalId: number, description: string, stationId?: number): Promise<Rental> {
+  const body = stationId ? { description, stationId } : { description }
+  return request<Rental>(`/api/rentals/${rentalId}/fault`, { method: 'POST', token, body })
 }

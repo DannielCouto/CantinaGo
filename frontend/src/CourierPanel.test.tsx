@@ -171,4 +171,24 @@ describe('CourierPanel (US7.1)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Station Biblioteca has no free dock')
     expect(screen.getByText(/Em uso: EB-01/)).toBeInTheDocument()
   })
+
+  it('reports a fault during the use (US7.2)', async () => {
+    const cancelled = { ...rental, status: 'CANCELLED', endStationId: 1, endedAt: '2026-11-24T12:07:00Z', durationMinutes: 2, depositRefunded: 10 }
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/rentals/active': () => Response.json(rental),
+      'POST /api/rentals/21/fault': () => Response.json(cancelled),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await screen.findByText(/Em uso: EB-01/)
+    await user.type(screen.getByLabelText('O que avariou?'), 'pedal partido')
+    await user.click(screen.getByRole('button', { name: 'Reportar avaria' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Avaria reportada: o uso da EB-01 foi cancelado sem custos')
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/rentals/21/fault')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ description: 'pedal partido' })
+  })
 })
+

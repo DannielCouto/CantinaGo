@@ -45,6 +45,11 @@ public class AccountService {
         return users.findAllByOrderByName();
     }
 
+    @Transactional(readOnly = true)
+    public List<UserAccount> usersWithRole(Role role) {
+        return users.findAllByOrderByName().stream().filter(u -> u.hasRole(role)).toList();
+    }
+
     @Transactional
     public UserAccount createUser(String name, String email, String password, Set<Role> roles) {
         if (users.existsByEmailIgnoreCase(email)) {

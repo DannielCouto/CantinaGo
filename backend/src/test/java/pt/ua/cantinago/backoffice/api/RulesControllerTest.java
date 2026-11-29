@@ -29,10 +29,11 @@ import pt.ua.cantinago.backoffice.UsageRulesService;
 class RulesControllerTest {
 
     private static final UsageRules DEFAULTS =
-            new UsageRules(120, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true);
+            new UsageRules(120, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4);
     private static final String BODY = """
             {"maxRentalMinutes":150,"minBattery":20,"reservationMinutes":15,"deposit":10.00,
-             "overtimeBlockMinutes":15,"overtimeBlockPrice":0.50,"safetyTrainingRequired":true}""";
+             "overtimeBlockMinutes":15,"overtimeBlockPrice":0.50,"safetyTrainingRequired":true,
+             "slaNormalHours":24,"slaCriticalHours":4}""";
 
     @Autowired
     private MockMvc mvc;
@@ -52,7 +53,7 @@ class RulesControllerTest {
 
     @Test
     void managerUpdatesTheRules() throws Exception {
-        UsageRules updated = new UsageRules(150, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true);
+        UsageRules updated = new UsageRules(150, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4);
         when(rules.update(updated)).thenReturn(updated);
 
         mvc.perform(put("/api/rules").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))

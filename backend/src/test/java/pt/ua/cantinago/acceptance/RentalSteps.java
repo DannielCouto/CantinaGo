@@ -26,6 +26,8 @@ public class RentalSteps {
             "Tiago", "tiago@ua.test",
             "Estafeta 2", "estafeta2@ua.test");
 
+    private Map<String, Object> lastRental;
+
     @Autowired
     private Api api;
 
@@ -201,6 +203,39 @@ public class RentalSteps {
     private int docked(long stationId) {
         return jdbc.queryForObject(
                 "SELECT COUNT(*) FROM ebikes WHERE station_id = ? AND status <> 'RETIRED'", Integer.class, stationId);
+    }
+
+    @Quando("o estafeta {string} reporta a avaria {string}")
+    public void reportsFault(String name, String description) {
+        api.login(email(name));
+        Map<String, Object> active = api.asCurrent(api.client().get().uri("/api/rentals/active"))
+                .retrieve().body(Api.MAP);
+        ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().post()
+                        .uri("/api/rentals/{id}/fault", ((Number) active.get("id")).longValue())
+                        .body(Map.of("description", description)))
+                .retrieve().toEntity(Api.MAP);
+        api.remember(res.getStatusCode(), res.getBody());
+        lastRental = res.getBody();
+    }
+
+    @Entao("o uso é cancelado sem overtime e com o depósito devolvido")
+    public void cancelledAtNoCost() {
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+        assertThat(lastRental.get("status")).isEqualTo("CANCELLED");
+        assertThat(lastRental.get("overtime")).isNull();
+        assertThat(new BigDecimal(lastRental.get("depositRefunded").toString())).isEqualByComparingTo("10");
+    }
+
+    @Entao("a reserva é cancelada pela manutenção")
+    public void reservationCancelledByMaintenance() {
+        assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
+                .isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @E("o estafeta {string} consegue reservar a e-bike {string}")
+    public void canReserve(String name, String code) {
+        triesToReserve(name, code);
+        assertThat(api.lastStatus().value()).isEqualTo(201);
     }
 
     @Quando("passam {int} minutos sem que o uso comece")

@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import pt.ua.cantinago.fleet.FleetService;
+import pt.ua.cantinago.maintenance.MaintenanceService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -20,11 +21,13 @@ public class TelemetryHandler {
 
     private final JsonMapper json;
     private final FleetService fleet;
+    private final MaintenanceService maintenance;
     private final Clock clock;
 
-    public TelemetryHandler(JsonMapper json, FleetService fleet, Clock clock) {
+    public TelemetryHandler(JsonMapper json, FleetService fleet, MaintenanceService maintenance, Clock clock) {
         this.json = json;
         this.fleet = fleet;
+        this.maintenance = maintenance;
         this.clock = clock;
     }
 
@@ -43,7 +46,11 @@ public class TelemetryHandler {
             return false;
         }
         Instant at = reading.timestamp() != null ? reading.timestamp() : clock.instant();
-        return fleet.applyTelemetry(
+        boolean applied = fleet.applyTelemetry(
                 reading.code(), reading.battery(), reading.lat(), reading.lon(), reading.locked(), at);
+        if (applied && reading.fault() != null && !reading.fault().isBlank()) {
+            maintenance.reportTelemetryFault(reading.code(), reading.fault());
+        }
+        return applied;
     }
 }

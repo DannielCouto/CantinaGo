@@ -23,6 +23,8 @@ public class UsageRulesEntity {
     private int overtimeBlockMinutes;
     private BigDecimal overtimeBlockPrice;
     private boolean safetyTrainingRequired;
+    private int slaNormalHours;
+    private int slaCriticalHours;
 
     protected UsageRulesEntity() {
         // JPA
@@ -30,7 +32,7 @@ public class UsageRulesEntity {
 
     public UsageRules toRules() {
         return new UsageRules(maxRentalMinutes, minBattery, reservationMinutes, deposit, overtimeBlockMinutes,
-                overtimeBlockPrice, safetyTrainingRequired);
+                overtimeBlockPrice, safetyTrainingRequired, slaNormalHours, slaCriticalHours);
     }
 
     public void apply(UsageRules rules) {
@@ -41,5 +43,7 @@ public class UsageRulesEntity {
         this.overtimeBlockMinutes = rules.overtimeBlockMinutes();
         this.overtimeBlockPrice = rules.overtimeBlockPrice();
         this.safetyTrainingRequired = rules.safetyTrainingRequired();
+        this.slaNormalHours = rules.slaNormalHours();
+        this.slaCriticalHours = rules.slaCriticalHours();
     }
 }

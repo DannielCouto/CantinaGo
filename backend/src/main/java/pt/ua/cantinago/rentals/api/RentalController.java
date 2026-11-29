@@ -3,6 +3,7 @@ package pt.ua.cantinago.rentals.api;
 import static pt.ua.cantinago.rentals.api.ReservationController.courierId;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.util.List;
@@ -40,6 +41,9 @@ public class RentalController {
 
     public record ReturnRequest(@NotNull Long endStationId) {}
 
+    /** {@code stationId} is where the bike was left; not needed in the first 5 minutes. */
+    public record FaultRequest(@NotBlank String description, Long stationId) {}
+
     @PostMapping
     public ResponseEntity<RentalDto> unlock(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody EBikeCodeRequest req) {
         Rental rental = rentals.unlock(courierId(jwt), req.ebikeCode());
@@ -51,6 +55,13 @@ public class RentalController {
     public RentalDto returnBike(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
             @Valid @RequestBody ReturnRequest req) {
         return withCharges(rentals.returnBike(courierId(jwt), id, req.endStationId()));
+    }
+
+    /** US7.2: report a fault during the use and free the courier to take another bike. */
+    @PostMapping("/{id}/fault")
+    public RentalDto reportFault(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+            @Valid @RequestBody FaultRequest req) {
+        return withCharges(rentals.reportFault(courierId(jwt), id, req.description(), req.stationId()));
     }
 
     @GetMapping("/active")

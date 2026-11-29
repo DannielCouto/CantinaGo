@@ -33,11 +33,13 @@ public class RulesController {
             @NotNull @DecimalMin("0.00") BigDecimal deposit,
             @Min(1) int overtimeBlockMinutes,
             @NotNull @DecimalMin("0.00") BigDecimal overtimeBlockPrice,
-            boolean safetyTrainingRequired) {
+            boolean safetyTrainingRequired,
+            @Min(1) int slaNormalHours,
+            @Min(1) int slaCriticalHours) {
 
         UsageRules toRules() {
             return new UsageRules(maxRentalMinutes, minBattery, reservationMinutes, deposit, overtimeBlockMinutes,
-                    overtimeBlockPrice, safetyTrainingRequired);
+                    overtimeBlockPrice, safetyTrainingRequired, slaNormalHours, slaCriticalHours);
         }
     }
 

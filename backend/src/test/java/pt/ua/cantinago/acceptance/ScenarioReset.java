@@ -30,11 +30,13 @@ public class ScenarioReset {
 
     @After(order = 0)
     public void restore() {
+        jdbc.update("DELETE FROM tickets");
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
         for (Map<String, Object> bike : seededFleet) {
-            jdbc.update("UPDATE ebikes SET status = ?, battery = ?, station_id = ?, locked = ? WHERE id = ?",
+            jdbc.update("UPDATE ebikes SET status = ?, battery = ?, station_id = ?, locked = ?,"
+                            + " maintenance_pending = FALSE WHERE id = ?",
                     bike.get("status"), bike.get("battery"), bike.get("station_id"), bike.get("locked"),
                     bike.get("id"));
         }

@@ -41,7 +41,7 @@ public class UserAccount {
     public UserAccount(String name, String email, Set<Role> roles) {
         this.name = name;
         this.email = email;
-        setRoles(roles);
+        replaceRoles(roles);
     }
 
     /** For tests and in-memory use: an account that already has an id. */
@@ -80,7 +80,11 @@ public class UserAccount {
     }
 
     /** A user always keeps at least one role. */
-    public final void setRoles(Set<Role> newRoles) {
+    public void setRoles(Set<Role> newRoles) {
+        replaceRoles(newRoles);
+    }
+
+    private void replaceRoles(Set<Role> newRoles) {
         if (newRoles == null || newRoles.isEmpty()) {
             throw new IllegalArgumentException("a user needs at least one role");
         }

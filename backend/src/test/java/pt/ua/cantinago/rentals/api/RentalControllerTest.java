@@ -194,6 +194,28 @@ class RentalControllerTest {
                 .andExpect(status().isPaymentRequired());
     }
 
+    /** US7.2: the courier reports a fault during the use. */
+    @Test
+    void courierReportsAFault() throws Exception {
+        Rental rental = new Rental(6L, 7L, "EB-07", 3L, NOW, 120);
+        ReflectionTestUtils.setField(rental, "id", 21L);
+        rental.cancel(NOW.plus(Duration.ofMinutes(2)));
+        when(rentals.reportFault(6L, 21L, "pedal partido", null)).thenReturn(rental);
+        when(payments.forRental(21L)).thenReturn(List.of());
+
+        mvc.perform(post("/api/rentals/21/fault").with(courier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"pedal partido\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void faultNeedsADescription() throws Exception {
+        mvc.perform(post("/api/rentals/21/fault").with(courier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\" \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void rentalsNeedAuthentication() throws Exception {
         mvc.perform(get("/api/rentals/active")).andExpect(status().isUnauthorized());

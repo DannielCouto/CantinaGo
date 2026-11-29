@@ -34,6 +34,9 @@ public class EBike {
     private boolean locked;
     private Instant lastTelemetryAt;
 
+    /** A maintenance ticket arrived while the bike was in use: it goes to maintenance on return. */
+    private boolean maintenancePending;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "station_id")
     private Station station;
@@ -93,9 +96,44 @@ public class EBike {
         if (status != EBikeStatus.IN_USE) {
             throw new EBikeNotAvailableException(code, "is not in use (" + status + ")");
         }
-        status = EBikeStatus.AVAILABLE;
+        status = maintenancePending ? EBikeStatus.MAINTENANCE : EBikeStatus.AVAILABLE;
+        maintenancePending = false;
         station = dock;
         locked = true;
+    }
+
+    /**
+     * Lifecycle 3.3: available or reserved → maintenance (deactivation, courier report or BR12
+     * fault). A bike in use stays with the courier and goes to maintenance when returned.
+     *
+     * @return true when the status changed now
+     */
+    public boolean withdrawForMaintenance() {
+        switch (status) {
+            case AVAILABLE, RESERVED -> {
+                status = EBikeStatus.MAINTENANCE;
+                return true;
+            }
+            case IN_USE -> {
+                maintenancePending = true;
+                return false;
+            }
+            case MAINTENANCE -> {
+                return false;
+            }
+            default -> throw new EBikeNotAvailableException(code, "is retired");
+        }
+    }
+
+    /** Lifecycle 3.3: maintenance → available when the ticket is closed. Other states are left alone. */
+    public void restoreToService() {
+        if (status == EBikeStatus.MAINTENANCE) {
+            status = EBikeStatus.AVAILABLE;
+        }
+    }
+
+    public boolean isMaintenancePending() {
+        return maintenancePending;
     }
 
     private void requireReservable(int minBattery) {

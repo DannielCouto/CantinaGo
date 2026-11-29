@@ -58,6 +58,16 @@ public class Rental {
         status = RentalStatus.ENDED;
     }
 
+    /** US7.2: the use is cancelled; the bike went back to the start station. */
+    public void cancel(Instant at) {
+        if (status != RentalStatus.ACTIVE) {
+            throw new IllegalStateException("rental is already " + status);
+        }
+        endStationId = startStationId;
+        endedAt = at;
+        status = RentalStatus.CANCELLED;
+    }
+
     public Long getId() {
         return id;
     }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.UsageRulesService;
@@ -23,11 +24,14 @@ public class FleetService {
     private final StationRepository stations;
     private final EBikeRepository ebikes;
     private final UsageRulesService rules;
+    private final ApplicationEventPublisher events;
 
-    public FleetService(StationRepository stations, EBikeRepository ebikes, UsageRulesService rules) {
+    public FleetService(StationRepository stations, EBikeRepository ebikes, UsageRulesService rules,
+            ApplicationEventPublisher events) {
         this.stations = stations;
         this.ebikes = ebikes;
         this.rules = rules;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +98,25 @@ public class FleetService {
         }
         EBike bike = ebikes.findByIdForUpdate(ebikeId).orElseThrow(() -> new EBikeNotFoundException("#" + ebikeId));
         bike.returnTo(station);
+    }
+
+    /** US7.10, BR12: takes the bike out of service (or flags it, if in use). */
+    @Transactional
+    public BikeRef withdrawForMaintenance(String code) {
+        EBike bike = lock(code);
+        Station station = bike.getStation();
+        boolean wasReserved = bike.getStatus() == EBikeStatus.RESERVED;
+        bike.withdrawForMaintenance();
+        if (wasReserved) {
+            events.publishEvent(new EBikeWithdrawnEvent(bike.getId(), bike.getCode()));
+        }
+        return ref(bike, station);
+    }
+
+    /** US7.11: the ticket is closed, the bike is available again. */
+    @Transactional
+    public void restoreToService(long ebikeId) {
+        ebikes.findByIdForUpdate(ebikeId).ifPresent(EBike::restoreToService);
     }
 
     private EBike lock(String code) {

@@ -118,4 +118,60 @@ class EBikeLifecycleTest {
 
         assertThatThrownBy(() -> bike.returnTo(deti)).isInstanceOf(EBikeNotAvailableException.class);
     }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"AVAILABLE", "RESERVED"})
+    void withdrawingADockedBikeSendsItToMaintenance(EBikeStatus status) {
+        EBike bike = bike(status, 80);
+
+        assertThat(bike.withdrawForMaintenance()).isTrue();
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.MAINTENANCE);
+    }
+
+    /** A bike in use cannot be taken from the courier: it goes to maintenance when it is returned. */
+    @Test
+    void withdrawingABikeInUseWaitsForTheReturn() {
+        EBike bike = bike(EBikeStatus.RESERVED, 80);
+        bike.unlock(MIN, true);
+
+        assertThat(bike.withdrawForMaintenance()).isFalse();
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.IN_USE);
+
+        bike.returnTo(deti);
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.MAINTENANCE);
+        assertThat(bike.getStation()).isSameAs(deti);
+    }
+
+    @Test
+    void withdrawingABikeAlreadyInMaintenanceChangesNothing() {
+        EBike bike = bike(EBikeStatus.MAINTENANCE, 80);
+
+        assertThat(bike.withdrawForMaintenance()).isFalse();
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.MAINTENANCE);
+    }
+
+    @Test
+    void aRetiredBikeCannotGoToMaintenance() {
+        assertThatThrownBy(() -> bike(EBikeStatus.RETIRED, 80).withdrawForMaintenance())
+                .isInstanceOf(EBikeNotAvailableException.class);
+    }
+
+    @Test
+    void closingTheTicketPutsTheBikeBackInService() {
+        EBike bike = bike(EBikeStatus.MAINTENANCE, 80);
+
+        bike.restoreToService();
+
+        assertThat(bike.getStatus()).isEqualTo(EBikeStatus.AVAILABLE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EBikeStatus.class, names = {"AVAILABLE", "RESERVED", "IN_USE", "RETIRED"})
+    void onlyABikeInMaintenanceIsRestored(EBikeStatus status) {
+        EBike bike = bike(status, 80);
+
+        bike.restoreToService();
+
+        assertThat(bike.getStatus()).isEqualTo(status);
+    }
 }

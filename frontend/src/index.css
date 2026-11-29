@@ -328,3 +328,105 @@ input {
   color: var(--muted);
   flex: 1 1 12rem;
 }
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.ticket-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+
+.ticket-form label,
+.fault label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.ticket-form .wide {
+  grid-column: 1 / -1;
+}
+
+.tickets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ticket {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ticket.overdue {
+  border-color: var(--error);
+  border-left-width: 4px;
+}
+
+.ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ticket-desc {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.sev {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+.sev-critical,
+.late {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.late {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.assign select {
+  width: 100%;
+}
+
+.close-form,
+.fault {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.close-form input,
+.fault label {
+  flex: 1 1 12rem;
+}
+
+.fault {
+  margin-bottom: 0.75rem;
+}
+
+.fault .hint {
+  flex-basis: 100%;
+  margin: 0;
+}

@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.cantinago.backoffice.UsageRules;
@@ -25,7 +26,7 @@ class FleetServiceTest {
     private final StationRepository stations = mock(StationRepository.class);
     private final EBikeRepository ebikes = mock(EBikeRepository.class);
     private final UsageRulesService rules = mock(UsageRulesService.class);
-    private final FleetService fleet = new FleetService(stations, ebikes, rules);
+    private final FleetService fleet = new FleetService(stations, ebikes, rules, mock(ApplicationEventPublisher.class));
     private final Station deti = new Station("DETI", 40.63, -8.66, 10);
 
     /** US7.14: the minimum battery comes from the current rules, so a change applies at once. */
@@ -93,6 +94,6 @@ class FleetServiceTest {
     }
 
     private static UsageRules withMinBattery(int min) {
-        return new UsageRules(120, min, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true);
+        return new UsageRules(120, min, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4);
     }
 }

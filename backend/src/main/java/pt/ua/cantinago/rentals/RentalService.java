@@ -6,12 +6,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.BikeRef;
+import pt.ua.cantinago.fleet.EBikeWithdrawnEvent;
 import pt.ua.cantinago.fleet.FleetService;
+import pt.ua.cantinago.maintenance.MaintenanceService;
+import pt.ua.cantinago.maintenance.domain.Severity;
+import pt.ua.cantinago.maintenance.domain.TicketSource;
 import pt.ua.cantinago.payments.PaymentService;
 import pt.ua.cantinago.rentals.domain.Overtime;
 import pt.ua.cantinago.rentals.domain.Rental;
@@ -25,20 +30,25 @@ import pt.ua.cantinago.rentals.domain.ReservationStatus;
 @Service
 public class RentalService {
 
+    static final int FREE_CANCEL_MINUTES = 5;
+    private static final Duration FREE_CANCEL = Duration.ofMinutes(FREE_CANCEL_MINUTES);
+
     private final ReservationRepository reservations;
     private final RentalRepository rentals;
     private final FleetService fleet;
     private final UsageRulesService rules;
     private final PaymentService payments;
+    private final MaintenanceService maintenance;
     private final Clock clock;
 
     public RentalService(ReservationRepository reservations, RentalRepository rentals, FleetService fleet,
-            UsageRulesService rules, PaymentService payments, Clock clock) {
+            UsageRulesService rules, PaymentService payments, MaintenanceService maintenance, Clock clock) {
         this.reservations = reservations;
         this.rentals = rentals;
         this.fleet = fleet;
         this.rules = rules;
         this.payments = payments;
+        this.maintenance = maintenance;
         this.clock = clock;
     }
 
@@ -102,18 +112,57 @@ public class RentalService {
      */
     @Transactional
     public Rental returnBike(long courierId, long rentalId, long stationId) {
-        Rental rental = rentals.findById(rentalId)
+        Rental rental = activeRental(courierId, rentalId);
+        endAt(rental, stationId, clock.instant());
+        payments.refundDeposit(rental.getId());
+        return rental;
+    }
+
+    private Rental activeRental(long courierId, long rentalId) {
+        return rentals.findById(rentalId)
                 .filter(r -> r.getCourierId() == courierId && r.getStatus() == RentalStatus.ACTIVE)
                 .orElseThrow(() -> new RentalNotFoundException(rentalId));
+    }
+
+    /** BR3 return at the station, then BR5 overtime over the rental's own limit (BR2). */
+    private void endAt(Rental rental, long stationId, Instant now) {
         fleet.returnBike(rental.getEbikeId(), stationId);
-        Instant now = clock.instant();
         rental.end(stationId, now);
         UsageRules current = rules.current();
         BigDecimal overtime = Overtime.charge(Duration.between(rental.getStartedAt(), now),
                 rental.getMaxRentalMinutes(), current.overtimeBlockMinutes(), current.overtimeBlockPrice());
         payments.chargeOvertime(rental.getId(), overtime);
+    }
+
+    /**
+     * US7.2: the courier reports a fault during the use. In the first {@value #FREE_CANCEL_MINUTES}
+     * minutes the use is cancelled at no cost and the bike goes back to its start station; later,
+     * the use ends at the station given, as a normal return. Either way a ticket is opened and the
+     * deposit is refunded (a fault report is not damage caused by the courier).
+     */
+    @Transactional
+    public Rental reportFault(long courierId, long rentalId, String description, Long stationId) {
+        Rental rental = activeRental(courierId, rentalId);
+        Instant now = clock.instant();
+        boolean early = Duration.between(rental.getStartedAt(), now).compareTo(FREE_CANCEL) < 0;
+        if (early) {
+            fleet.returnBike(rental.getEbikeId(), rental.getStartStationId());
+            rental.cancel(now);
+        } else {
+            if (stationId == null) {
+                throw new IllegalArgumentException("Say at which station you left the e-bike");
+            }
+            endAt(rental, stationId, now);
+        }
+        maintenance.report(rental.getEbikeCode(), Severity.ofFault(description), description, TicketSource.COURIER);
         payments.refundDeposit(rental.getId());
         return rental;
+    }
+
+    /** A reserved bike went to maintenance: its reservation is cancelled. */
+    @EventListener
+    public void onBikeWithdrawn(EBikeWithdrawnEvent event) {
+        reservations.findByEbikeIdAndStatus(event.ebikeId(), ReservationStatus.ACTIVE).ifPresent(Reservation::cancel);
     }
 
     @Transactional(readOnly = true)

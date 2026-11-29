@@ -13,6 +13,8 @@ import java.math.BigDecimal;
  * @param overtimeBlockMinutes BR5 length of an overtime block
  * @param overtimeBlockPrice BR5 price of each started overtime block (EUR)
  * @param safetyTrainingRequired courier requirement checked on approval (US1.3)
+ * @param slaNormalHours BR9 deadline of a normal maintenance ticket
+ * @param slaCriticalHours BR9 deadline of a critical ticket (battery, brakes)
  */
 public record UsageRules(
         int maxRentalMinutes,
@@ -21,7 +23,9 @@ public record UsageRules(
         BigDecimal deposit,
         int overtimeBlockMinutes,
         BigDecimal overtimeBlockPrice,
-        boolean safetyTrainingRequired) {
+        boolean safetyTrainingRequired,
+        int slaNormalHours,
+        int slaCriticalHours) {
 
     public UsageRules {
         require(maxRentalMinutes > 0, "maxRentalMinutes must be positive");
@@ -31,6 +35,8 @@ public record UsageRules(
         require(overtimeBlockMinutes > 0, "overtimeBlockMinutes must be positive");
         require(overtimeBlockPrice != null && overtimeBlockPrice.signum() >= 0,
                 "overtimeBlockPrice must not be negative");
+        require(slaNormalHours > 0, "slaNormalHours must be positive");
+        require(slaCriticalHours > 0, "slaCriticalHours must be positive");
     }
 
     private static void require(boolean condition, String message) {

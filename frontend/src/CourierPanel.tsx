@@ -4,6 +4,7 @@ import {
   fetchActiveRental,
   fetchActiveReservation,
   fetchStations,
+  reportFault,
   reserveEBike,
   returnEBike,
   unlockEBike,
@@ -49,6 +50,7 @@ export default function CourierPanel({ token }: Props) {
   const [stations, setStations] = useState<Station[]>([])
   const [returnStation, setReturnStation] = useState('')
   const [summary, setSummary] = useState<string | null>(null)
+  const [fault, setFault] = useState('')
 
   useEffect(() => {
     fetchStations()
@@ -116,6 +118,19 @@ export default function CourierPanel({ token }: Props) {
       setSummary(describe(ended))
     })
 
+  const report = (r: Rental) =>
+    run(async () => {
+      const after = await reportFault(token, r.id, fault, returnStation ? Number(returnStation) : undefined)
+      setRental(null)
+      setFault('')
+      setReturnStation('')
+      setSummary(
+        after.status === 'CANCELLED'
+          ? `Avaria reportada: o uso da ${after.ebikeCode} foi cancelado sem custos. Podes reservar outra e-bike.`
+          : `Avaria reportada. ${describe(after)}`,
+      )
+    })
+
   const idle = loaded && !reservation && !rental
 
   return (
@@ -152,6 +167,26 @@ export default function CourierPanel({ token }: Props) {
             <button type="submit" disabled={!returnStation}>
               Devolver
             </button>
+          </form>
+        )}
+        {rental && (
+          <form
+            className="fault"
+            onSubmit={(e) => {
+              e.preventDefault()
+              report(rental)
+            }}
+          >
+            <label>
+              O que avariou?
+              <input value={fault} onChange={(e) => setFault(e.target.value)} placeholder="ex.: travões, pedal" required />
+            </label>
+            <button type="submit" className="secondary">
+              Reportar avaria
+            </button>
+            <p className="muted hint">
+              Nos primeiros 5 minutos o uso é cancelado sem custos; depois, indica acima a estação onde deixaste a e-bike.
+            </p>
           </form>
         )}
         {summary && (

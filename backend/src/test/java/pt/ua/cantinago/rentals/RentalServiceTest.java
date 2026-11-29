@@ -25,8 +25,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.BikeRef;
+import pt.ua.cantinago.fleet.EBikeWithdrawnEvent;
 import pt.ua.cantinago.fleet.FleetService;
 import pt.ua.cantinago.fleet.StationFullException;
+import pt.ua.cantinago.maintenance.MaintenanceService;
+import pt.ua.cantinago.maintenance.domain.Severity;
+import pt.ua.cantinago.maintenance.domain.TicketSource;
 import pt.ua.cantinago.payments.PaymentService;
 import pt.ua.cantinago.fleet.domain.EBikeType;
 import pt.ua.cantinago.rentals.domain.Rental;
@@ -47,14 +51,15 @@ class RentalServiceTest {
     private final FleetService fleet = mock(FleetService.class);
     private final UsageRulesService rules = mock(UsageRulesService.class);
     private final PaymentService payments = mock(PaymentService.class);
+    private final MaintenanceService maintenance = mock(MaintenanceService.class);
     private final MutableClock clock = new MutableClock(NOW);
     private RentalService service;
 
     @BeforeEach
     void setUp() {
-        service = new RentalService(reservations, rentals, fleet, rules, payments, clock);
+        service = new RentalService(reservations, rentals, fleet, rules, payments, maintenance, clock);
         when(rules.current()).thenReturn(
-                new UsageRules(120, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true));
+                new UsageRules(120, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4));
         when(reservations.findByCourierIdAndStatus(TIAGO, ReservationStatus.ACTIVE)).thenReturn(Optional.empty());
         when(rentals.findActiveByCourierId(TIAGO)).thenReturn(Optional.empty());
         when(reservations.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -250,7 +255,7 @@ class RentalServiceTest {
     void br2OvertimeUsesTheLimitOfTheRentalStart() {
         startedRental();
         when(rules.current()).thenReturn(
-                new UsageRules(150, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true));
+                new UsageRules(150, 20, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4));
         clock.advance(Duration.ofMinutes(140));
 
         service.returnBike(TIAGO, 21L, 2L);
@@ -275,6 +280,57 @@ class RentalServiceTest {
 
         assertThatThrownBy(() -> service.returnBike(TIAGO, 21L, 2L)).isInstanceOf(RentalNotFoundException.class);
         verify(fleet, never()).returnBike(anyLong(), anyLong());
+    }
+
+    /** US7.2: within 5 minutes the use is cancelled at no cost and the bike goes back to its station. */
+    @Test
+    void faultInTheFirstMinutesCancelsTheUse() {
+        Rental rental = startedRental();
+        clock.advance(Duration.ofMinutes(4).plusSeconds(59));
+
+        Rental after = service.reportFault(TIAGO, 21L, "pedal partido", null);
+
+        assertThat(after.getStatus()).isEqualTo(RentalStatus.CANCELLED);
+        assertThat(after.getEndStationId()).isEqualTo(3L);
+        verify(fleet).returnBike(7L, 3L);
+        verify(maintenance).report("EB-07", Severity.NORMAL, "pedal partido", TicketSource.COURIER);
+        verify(payments).refundDeposit(21L);
+        verify(payments, never()).chargeOvertime(anyLong(), any());
+        assertThat(rental).isSameAs(after);
+    }
+
+    @Test
+    void faultAfterFiveMinutesEndsTheUseAtTheStationGiven() {
+        startedRental();
+        clock.advance(Duration.ofMinutes(5));
+
+        Rental after = service.reportFault(TIAGO, 21L, "travões", 2L);
+
+        assertThat(after.getStatus()).isEqualTo(RentalStatus.ENDED);
+        verify(fleet).returnBike(7L, 2L);
+        verify(maintenance).report("EB-07", Severity.CRITICAL, "travões", TicketSource.COURIER);
+        verify(payments).refundDeposit(21L);
+    }
+
+    @Test
+    void faultAfterFiveMinutesNeedsAStation() {
+        startedRental();
+        clock.advance(Duration.ofMinutes(10));
+
+        assertThatThrownBy(() -> service.reportFault(TIAGO, 21L, "travões", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(maintenance, never()).report(anyString(), any(), anyString(), any());
+    }
+
+    /** A reserved bike that goes to maintenance loses its reservation. */
+    @Test
+    void reservationOfAWithdrawnBikeIsCancelled() {
+        Reservation r = new Reservation(TIAGO, 7L, "EB-07", NOW, Duration.ofMinutes(15));
+        when(reservations.findByEbikeIdAndStatus(7L, ReservationStatus.ACTIVE)).thenReturn(Optional.of(r));
+
+        service.onBikeWithdrawn(new EBikeWithdrawnEvent(7L, "EB-07"));
+
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
     }
 
     private Rental startedRental() {
