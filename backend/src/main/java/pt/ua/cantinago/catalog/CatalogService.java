@@ -1,0 +1,74 @@
+package pt.ua.cantinago.catalog;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.cantinago.catalog.domain.Product;
+import pt.ua.cantinago.catalog.domain.ProductRepository;
+import pt.ua.cantinago.catalog.domain.Vendor;
+import pt.ua.cantinago.catalog.domain.VendorRepository;
+
+/** Points of sale and their menus (US2.1, US2.2). Service hours are in Lisbon time (BR16). */
+@Service
+public class CatalogService {
+
+    public static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+
+    private final VendorRepository vendors;
+    private final ProductRepository products;
+    private final Clock clock;
+
+    public CatalogService(VendorRepository vendors, ProductRepository products, Clock clock) {
+        this.vendors = vendors;
+        this.products = products;
+        this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Vendor> vendors() {
+        return vendors.findAllByOrderByName();
+    }
+
+    @Transactional(readOnly = true)
+    public Vendor vendor(long id) {
+        return vendors.findById(id).orElseThrow(() -> new VendorNotFoundException(id));
+    }
+
+    public boolean isOpenNow(Vendor vendor) {
+        return vendor.hours().isOpenAt(LocalDateTime.ofInstant(clock.instant(), LISBON));
+    }
+
+    /** US2.1: the menu; sold-out products are listed as unavailable. */
+    @Transactional(readOnly = true)
+    public List<Product> menu(long vendorId) {
+        vendor(vendorId);
+        return products.findByVendorIdOrderByName(vendorId);
+    }
+
+    @Transactional(readOnly = true)
+    public Product product(long id) {
+        return products.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
+    /** US2.2: only staff of the point of sale marks its products sold out (or back). */
+    @Transactional
+    public Product setSoldOut(long staffId, long vendorId, long productId, boolean soldOut) {
+        if (!vendor(vendorId).hasStaff(staffId)) {
+            throw new NotStaffOfVendorException(vendorId);
+        }
+        Product p = products.findById(productId)
+                .filter(found -> found.getVendorId() == vendorId)
+                .orElseThrow(() -> new ProductNotFoundException(productId));
+        p.setSoldOut(soldOut);
+        return p;
+    }
+
+    /** The points of sale where a staff member works. */
+    @Transactional(readOnly = true)
+    public List<Vendor> vendorsOfStaff(long staffId) {
+        return vendors.findAllByOrderByName().stream().filter(v -> v.hasStaff(staffId)).toList();
+    }
+}

@@ -3,6 +3,8 @@ import type { Session } from './api'
 import CourierPanel from './CourierPanel'
 import FleetPanel from './FleetPanel'
 import LoginForm from './LoginForm'
+import MenuBrowser from './MenuBrowser'
+import StaffPanel from './StaffPanel'
 import RulesPanel from './RulesPanel'
 import TechnicianPanel from './TechnicianPanel'
 import TicketsPanel from './TicketsPanel'
@@ -36,6 +38,8 @@ export default function App() {
         )}
       </header>
 
+      {session?.user.roles.includes('STAFF') && <StaffPanel token={session.token} />}
+      {(!session || session.user.roles.includes('CUSTOMER')) && <MenuBrowser />}
       {session?.user.roles.includes('MANAGER') && <RulesPanel token={session.token} />}
       {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
         <TicketsPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />

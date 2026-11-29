@@ -30,6 +30,7 @@ public class ScenarioReset {
 
     @After(order = 0)
     public void restore() {
+        jdbc.update("UPDATE products SET sold_out = FALSE");
         jdbc.update("DELETE FROM tickets");
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM rentals");

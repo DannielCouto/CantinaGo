@@ -244,3 +244,51 @@ export function changeLifecycle(
 ): Promise<FleetEBike> {
   return request<FleetEBike>(`/api/ebikes/${code}/${action}`, { method: 'POST', token })
 }
+
+export interface ServiceWindow {
+  opensAt: string
+  closesAt: string
+}
+
+export interface Vendor {
+  id: number
+  name: string
+  openNow: boolean
+  /** Weekdays (BR16). */
+  windows: ServiceWindow[]
+}
+
+export interface Product {
+  id: number
+  vendorId: number
+  name: string
+  description: string
+  price: number
+  /** False when sold out (US2.2). */
+  available: boolean
+}
+
+export function fetchVendors(): Promise<Vendor[]> {
+  return request<Vendor[]>('/api/vendors')
+}
+
+export function fetchMenu(vendorId: number): Promise<Product[]> {
+  return request<Product[]>(`/api/vendors/${vendorId}/products`)
+}
+
+export function fetchMyVendors(token: string): Promise<Vendor[]> {
+  return request<Vendor[]>('/api/vendors/mine', { token })
+}
+
+export function setSoldOut(token: string, vendorId: number, productId: number, soldOut: boolean): Promise<Product> {
+  return request<Product>(`/api/vendors/${vendorId}/products/${productId}/sold-out`, {
+    method: 'PUT',
+    token,
+    body: { soldOut },
+  })
+}
+
+/** "11:30–14:30 e 19:00–21:00" */
+export function describeHours(windows: ServiceWindow[]): string {
+  return windows.map((w) => `${w.opensAt.slice(0, 5)}–${w.closesAt.slice(0, 5)}`).join(' e ')
+}

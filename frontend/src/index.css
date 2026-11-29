@@ -531,3 +531,62 @@ button.danger {
   color: var(--error);
   border-color: var(--error);
 }
+
+.menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.dish {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.dish.sold-out .dish-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.dish-name {
+  display: block;
+  font-weight: 600;
+}
+
+.dish-desc {
+  display: block;
+}
+
+.dish-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.dish .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.dish .check input {
+  min-height: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+}

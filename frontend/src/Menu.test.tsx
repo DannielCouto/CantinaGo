@@ -1,0 +1,81 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import MenuBrowser from './MenuBrowser'
+import StaffPanel from './StaffPanel'
+
+const vendors = [
+  { id: 2, name: 'Cantina do Crasto', openNow: true, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }, { opensAt: '19:00:00', closesAt: '21:00:00' }] },
+  { id: 4, name: 'Bar da Biblioteca', openNow: false, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }] },
+]
+const products = [
+  { id: 20, vendorId: 2, name: 'Francesinha', description: 'Com batata frita', price: 4.5, available: true },
+  { id: 21, vendorId: 2, name: 'Prato de peixe', description: 'Prato do dia', price: 3.1, available: false },
+]
+
+type Handler = (init?: RequestInit) => Response
+
+function mockApi(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const handler = routes[`${init?.method ?? 'GET'} ${url}`]
+    return handler ? handler(init) : new Response('not found', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('MenuBrowser (US2.1)', () => {
+  it('shows the menu of the chosen point of sale with prices and availability', async () => {
+    mockApi({
+      'GET /api/vendors': () => Response.json(vendors),
+      'GET /api/vendors/2/products': () => Response.json(products),
+    })
+
+    render(<MenuBrowser />)
+
+    const list = await screen.findByRole('list', { name: 'Ementa' })
+    const fr = within(list).getByText('Francesinha').closest('li')!
+    expect(fr).toHaveTextContent('4,50 €')
+    const peixe = within(list).getByText('Prato de peixe').closest('li')!
+    expect(peixe).toHaveTextContent('Esgotado')
+    expect(screen.getByText(/Aberto agora/)).toBeInTheDocument()
+    expect(screen.getByText(/11:30–14:30 e 19:00–21:00/)).toBeInTheDocument()
+  })
+
+  it('says when the point of sale is closed', async () => {
+    mockApi({
+      'GET /api/vendors': () => Response.json(vendors),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/4/products': () => Response.json([]),
+    })
+    const user = userEvent.setup()
+
+    render(<MenuBrowser />)
+    await screen.findByRole('list', { name: 'Ementa' })
+    await user.selectOptions(screen.getByLabelText('Ponto de venda'), '4')
+
+    expect(await screen.findByText(/Fechado agora/)).toBeInTheDocument()
+  })
+})
+
+describe('StaffPanel (US2.2)', () => {
+  it('marks a dish as sold out', async () => {
+    const fetchMock = mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'PUT /api/vendors/2/products/20/sold-out': () => Response.json({ ...products[0], available: false }),
+    })
+    const user = userEvent.setup()
+
+    render(<StaffPanel token="t" />)
+    const toggle = await screen.findByRole('checkbox', { name: 'Francesinha esgotado' })
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+
+    expect(await screen.findByRole('checkbox', { name: 'Francesinha esgotado' })).toBeChecked()
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(JSON.parse(String(put[1]!.body))).toEqual({ soldOut: true })
+  })
+})
