@@ -160,6 +160,7 @@ button {
 .bike {
   display: grid;
   grid-template-columns: 5rem 4rem 1fr;
+  grid-template-areas: 'code type battery' 'actions actions actions';
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
@@ -271,4 +272,42 @@ input {
 
 .ok {
   color: var(--accent);
+}
+
+.bike .code {
+  grid-area: code;
+}
+
+.bike .type {
+  grid-area: type;
+}
+
+.bike .battery {
+  grid-area: battery;
+}
+
+.bike-actions {
+  grid-area: actions;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.actions button {
+  flex: 1 1 8rem;
+}
+
+.mine {
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 2rem;
+}
+
+.mine p {
+  margin: 0 0 0.75rem;
 }

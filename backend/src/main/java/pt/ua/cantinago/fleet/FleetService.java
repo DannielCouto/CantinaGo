@@ -60,6 +60,37 @@ public class FleetService {
         return station;
     }
 
+    /** US7.1, BR1: available → reserved. */
+    @Transactional
+    public BikeRef reserve(String code) {
+        EBike bike = lock(code);
+        bike.reserve(rules.current().minBattery());
+        return ref(bike, bike.getStation());
+    }
+
+    /** BR6: the reservation ended without a use, so the bike is available again. */
+    @Transactional
+    public void releaseReservation(long ebikeId) {
+        ebikes.findByIdForUpdate(ebikeId).ifPresent(EBike::releaseReservation);
+    }
+
+    /** US7.1: starts a use. The returned station is where the bike was picked up. */
+    @Transactional
+    public BikeRef unlock(String code, boolean reservedByCaller) {
+        EBike bike = lock(code);
+        Station pickedUpAt = bike.getStation();
+        bike.unlock(rules.current().minBattery(), reservedByCaller);
+        return ref(bike, pickedUpAt);
+    }
+
+    private EBike lock(String code) {
+        return ebikes.findByCodeForUpdate(code).orElseThrow(() -> new EBikeNotFoundException(code));
+    }
+
+    private static BikeRef ref(EBike bike, Station station) {
+        return new BikeRef(bike.getId(), bike.getCode(), bike.getType(), station == null ? null : station.getId());
+    }
+
     /** US7.9: telemetry keeps the fleet state in line with reality. Unknown codes are ignored. */
     @Transactional
     public boolean applyTelemetry(String code, int battery, Double lat, Double lon, Boolean locked, Instant at) {

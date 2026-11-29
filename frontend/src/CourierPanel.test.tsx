@@ -1,0 +1,117 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import CourierPanel from './CourierPanel'
+
+const stations = [{ id: 1, name: 'DETI (edifício 4)', latitude: 40.63, longitude: -8.66, capacity: 10 }]
+const bikes = [{ code: 'EB-01', type: 'NORMAL', status: 'AVAILABLE', battery: 92 }]
+const reservation = {
+  id: 11,
+  ebikeCode: 'EB-01',
+  createdAt: '2026-11-24T12:00:00Z',
+  expiresAt: '2026-11-24T12:15:00Z',
+  status: 'ACTIVE',
+}
+const rental = {
+  id: 21,
+  ebikeCode: 'EB-01',
+  startStationId: 1,
+  startedAt: '2026-11-24T12:05:00Z',
+  maxRentalMinutes: 120,
+  endStationId: null,
+  endedAt: null,
+  status: 'ACTIVE',
+}
+
+type Handler = (init?: RequestInit) => Response
+
+function mockApi(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? 'GET'} ${url}`
+    const handler = routes[key]
+    return handler ? handler(init) : new Response('not found', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const base: Record<string, Handler> = {
+  'GET /api/stations': () => Response.json(stations),
+  'GET /api/stations/1/ebikes': () => Response.json(bikes),
+  'GET /api/reservations/active': () => new Response(null, { status: 204 }),
+  'GET /api/rentals/active': () => new Response(null, { status: 204 }),
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('CourierPanel (US7.1)', () => {
+  it('reserves an e-bike from the list', async () => {
+    const fetchMock = mockApi({ ...base, 'POST /api/reservations': () => Response.json(reservation, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    const list = await screen.findByRole('list', { name: 'E-bikes reserváveis' })
+    await user.click(within(list).getByRole('button', { name: 'Reservar EB-01' }))
+
+    const card = await screen.findByRole('region', { name: 'A minha e-bike' })
+    expect(within(card).getByText(/Reserva ativa: EB-01/)).toBeInTheDocument()
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ ebikeCode: 'EB-01' })
+    expect((post[1]!.headers as Record<string, string>).Authorization).toBe('Bearer t')
+  })
+
+  it('unlocks the reserved e-bike', async () => {
+    mockApi({
+      ...base,
+      'GET /api/reservations/active': () => Response.json(reservation),
+      'POST /api/rentals': () => Response.json(rental, { status: 201 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Desbloquear EB-01' }))
+
+    expect(await screen.findByText(/Em uso: EB-01/)).toBeInTheDocument()
+    expect(screen.getByText(/duração máxima 120 min/)).toBeInTheDocument()
+  })
+
+  it('cancels the reservation', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/reservations/active': () => Response.json(reservation),
+      'DELETE /api/reservations/11': () => new Response(null, { status: 204 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }))
+
+    expect(await screen.findByText('Sem e-bike reservada nem em uso.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/reservations/11', expect.objectContaining({ method: 'DELETE' }))
+  })
+
+  it('shows why a reservation is refused', async () => {
+    mockApi({
+      ...base,
+      'POST /api/reservations': () =>
+        Response.json({ status: 409, detail: 'You already have an e-bike in use' }, { status: 409 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    const list = await screen.findByRole('list', { name: 'E-bikes reserváveis' })
+    await user.click(within(list).getByRole('button', { name: 'Reservar EB-01' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You already have an e-bike in use')
+  })
+
+  it('offers no actions while an e-bike is in use', async () => {
+    mockApi({ ...base, 'GET /api/rentals/active': () => Response.json(rental) })
+
+    render(<CourierPanel token="t" />)
+
+    expect(await screen.findByText(/Em uso: EB-01/)).toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'E-bikes reserváveis' })
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+  })
+})

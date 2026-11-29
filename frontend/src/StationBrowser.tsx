@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fetchReservableEBikes, fetchStations, type EBike, type EBikeType, type Station } from './api'
 
 const REFRESH_MS = 5000
 
 const TYPE_LABEL: Record<EBikeType, string> = { NORMAL: 'Normal', CARGO: 'Carga' }
 
-export default function StationBrowser() {
+interface Props {
+  /** Buttons shown next to each e-bike (e.g. reserve/unlock for a courier). */
+  actions?: (bike: EBike) => ReactNode
+  /** Changing it reloads the list at once (after a reservation, for instance). */
+  refreshKey?: number
+}
+
+export default function StationBrowser({ actions, refreshKey = 0 }: Props = {}) {
   const [stations, setStations] = useState<Station[]>([])
   const [stationId, setStationId] = useState<number | null>(null)
   const [type, setType] = useState<EBikeType | ''>('')
@@ -40,7 +47,7 @@ export default function StationBrowser() {
       active = false
       clearInterval(timer)
     }
-  }, [stationId, type])
+  }, [stationId, type, refreshKey])
 
   return (
     <section aria-label="E-bikes por estação">
@@ -89,6 +96,7 @@ export default function StationBrowser() {
                 <span className="bar" style={{ width: `${b.battery}%` }} />
                 <span className="pct">{b.battery} %</span>
               </span>
+              {actions && <span className="bike-actions">{actions(b)}</span>}
             </li>
           ))}
         </ul>

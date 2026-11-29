@@ -106,3 +106,43 @@ export function updateRules(token: string, rules: UsageRules): Promise<UsageRule
 export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
   return request<Station>(`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
 }
+
+export interface Reservation {
+  id: number
+  ebikeCode: string
+  createdAt: string
+  expiresAt: string
+  status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'CONVERTED'
+}
+
+export interface Rental {
+  id: number
+  ebikeCode: string
+  startStationId: number | null
+  startedAt: string
+  maxRentalMinutes: number
+  endStationId: number | null
+  endedAt: string | null
+  status: 'ACTIVE' | 'ENDED'
+}
+
+/** 204 means "none". */
+export async function fetchActiveReservation(token: string): Promise<Reservation | null> {
+  return (await request<Reservation | undefined>('/api/reservations/active', { token })) ?? null
+}
+
+export async function fetchActiveRental(token: string): Promise<Rental | null> {
+  return (await request<Rental | undefined>('/api/rentals/active', { token })) ?? null
+}
+
+export function reserveEBike(token: string, ebikeCode: string): Promise<Reservation> {
+  return request<Reservation>('/api/reservations', { method: 'POST', token, body: { ebikeCode } })
+}
+
+export function cancelReservation(token: string, id: number): Promise<void> {
+  return request<void>(`/api/reservations/${id}`, { method: 'DELETE', token })
+}
+
+export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
+  return request<Rental>('/api/rentals', { method: 'POST', token, body: { ebikeCode } })
+}

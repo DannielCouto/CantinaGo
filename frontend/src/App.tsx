@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Session } from './api'
+import CourierPanel from './CourierPanel'
 import LoginForm from './LoginForm'
 import RulesPanel from './RulesPanel'
 import StationBrowser from './StationBrowser'
@@ -34,7 +35,7 @@ export default function App() {
 
       {session?.user.roles.includes('MANAGER') && <RulesPanel token={session.token} />}
 
-      <StationBrowser />
+      {session?.user.roles.includes('COURIER') ? <CourierPanel token={session.token} /> : <StationBrowser />}
     </main>
   )
 }

@@ -59,6 +59,45 @@ public class EBike {
         return status == EBikeStatus.AVAILABLE && battery >= minBattery;
     }
 
+    /** BR1: available → reserved. */
+    public void reserve(int minBattery) {
+        requireReservable(minBattery);
+        status = EBikeStatus.RESERVED;
+    }
+
+    /** BR6: reserved → available when a reservation expires or is cancelled. */
+    public void releaseReservation() {
+        if (status == EBikeStatus.RESERVED) {
+            status = EBikeStatus.AVAILABLE;
+        }
+    }
+
+    /**
+     * Starts a use: reserved → in use for the courier holding the reservation, or available → in use
+     * when the bike is reservable (BR1). The bike leaves its station and the lock opens.
+     */
+    public void unlock(int minBattery, boolean reservedByCaller) {
+        if (status == EBikeStatus.RESERVED && !reservedByCaller) {
+            throw new EBikeNotAvailableException(code, "is reserved by another courier");
+        }
+        if (status != EBikeStatus.RESERVED) {
+            requireReservable(minBattery);
+        }
+        status = EBikeStatus.IN_USE;
+        locked = false;
+        station = null;
+    }
+
+    private void requireReservable(int minBattery) {
+        if (status != EBikeStatus.AVAILABLE) {
+            throw new EBikeNotAvailableException(code, "is not available (" + status + ")");
+        }
+        if (battery < minBattery) {
+            throw new EBikeNotAvailableException(code, "has " + battery + " % battery, below the minimum of "
+                    + minBattery + " %");
+        }
+    }
+
     /** Applies a telemetry reading. Null fields mean "not reported" and keep the current value. */
     public void applyTelemetry(int battery, Double latitude, Double longitude, Boolean locked, Instant at) {
         if (battery < 0 || battery > 100) {

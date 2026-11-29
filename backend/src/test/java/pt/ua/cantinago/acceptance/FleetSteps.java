@@ -27,7 +27,7 @@ import pt.ua.cantinago.telemetry.MqttTelemetryAdapter;
 
 public class FleetSteps {
 
-    private static final Map<String, EBikeStatus> STATUS = Map.of(
+    static final Map<String, EBikeStatus> STATUS = Map.of(
             "disponível", EBikeStatus.AVAILABLE,
             "reservada", EBikeStatus.RESERVED,
             "em uso", EBikeStatus.IN_USE,
