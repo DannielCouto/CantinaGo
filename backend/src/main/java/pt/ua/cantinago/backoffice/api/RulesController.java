@@ -1,6 +1,7 @@
 package pt.ua.cantinago.backoffice.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -12,6 +13,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.backoffice.OrderRules;
+import pt.ua.cantinago.backoffice.OrderRulesService;
 import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 
@@ -21,9 +24,40 @@ import pt.ua.cantinago.backoffice.UsageRulesService;
 public class RulesController {
 
     private final UsageRulesService rules;
+    private final OrderRulesService orderRules;
 
-    public RulesController(UsageRulesService rules) {
+    public RulesController(UsageRulesService rules, OrderRulesService orderRules) {
         this.rules = rules;
+        this.orderRules = orderRules;
+    }
+
+    public record OrderRulesRequest(
+            @NotNull @DecimalMin("0.1") BigDecimal serviceRadiusKm,
+            @DecimalMin("-90") @DecimalMax("90") double campusLatitude,
+            @DecimalMin("-180") @DecimalMax("180") double campusLongitude,
+            @NotNull @DecimalMin("0.00") BigDecimal campusFee,
+            @NotNull @DecimalMin("0.00") BigDecimal addressFee,
+            @Min(0) int minLeadMinutes,
+            @Min(1) int maxOrdersNormalBike,
+            @Min(1) int maxOrdersCargoBike,
+            @Min(1) int acceptSeconds) {
+
+        OrderRules toRules() {
+            return new OrderRules(serviceRadiusKm, campusLatitude, campusLongitude, campusFee, addressFee,
+                    minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds);
+        }
+    }
+
+    /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept). */
+    @GetMapping("/orders")
+    public OrderRules getOrderRules() {
+        return orderRules.current();
+    }
+
+    @PutMapping("/orders")
+    @PreAuthorize("hasRole('MANAGER')")
+    public OrderRules updateOrderRules(@Valid @RequestBody OrderRulesRequest req) {
+        return orderRules.update(req.toRules());
     }
 
     public record RulesRequest(

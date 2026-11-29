@@ -84,6 +84,17 @@ public class PaymentService {
         return Optional.of(charges.save(Charge.of(ChargeType.OVERTIME, amount, rentalId, clock.instant(), result)));
     }
 
+    /** US3.3: pays an order. A declined payment throws, and the order stays awaiting payment. */
+    @Transactional
+    public Charge chargeOrder(long orderId, BigDecimal amount) {
+        GatewayResult result = gateway.charge("order-" + orderId, amount);
+        if (!result.accepted()) {
+            throw new PaymentDeclinedException(result.reason());
+        }
+        refundIfRolledBack(result.gatewayRef(), amount);
+        return charges.save(Charge.ofOrder(ChargeType.ORDER, amount, orderId, clock.instant(), result));
+    }
+
     @Transactional(readOnly = true)
     public List<Charge> forRental(long rentalId) {
         return charges.findByRentalIdOrderById(rentalId);

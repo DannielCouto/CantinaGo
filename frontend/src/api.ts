@@ -292,3 +292,65 @@ export function setSoldOut(token: string, vendorId: number, productId: number, s
 export function describeHours(windows: ServiceWindow[]): string {
   return windows.map((w) => `${w.opensAt.slice(0, 5)}–${w.closesAt.slice(0, 5)}`).join(' e ')
 }
+
+export type OrderStatus = 'AWAITING_PAYMENT' | 'PAID' | 'READY' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED'
+
+export interface OrderLine {
+  productId: number
+  productName: string
+  unitPrice: number
+  quantity: number
+}
+
+export interface Order {
+  id: number
+  vendorId: number
+  vendorName: string
+  status: OrderStatus
+  lines: OrderLine[]
+  locationKind: 'CAMPUS' | 'ADDRESS'
+  location: string
+  deliverAt: string
+  createdAt: string
+  itemsTotal: number
+  deliveryFee: number
+  tip: number
+  total: number
+  paymentMethod: 'MBWAY' | 'CARD' | null
+  /** Given to the courier on delivery (US3.7). */
+  deliveryCode: string
+}
+
+export interface Building {
+  id: number
+  name: string
+  latitude: number
+  longitude: number
+  rooms: string[]
+}
+
+export type OrderLocation =
+  | { buildingId: number; room: string }
+  | { address: string; latitude: number; longitude: number }
+
+export function fetchBuildings(token: string): Promise<Building[]> {
+  return request<Building[]>('/api/buildings', { token })
+}
+
+export function fetchMyOrders(token: string): Promise<Order[]> {
+  return request<Order[]>('/api/orders', { token })
+}
+
+export function placeOrder(
+  token: string,
+  vendorId: number,
+  lines: { productId: number; quantity: number }[],
+  location: OrderLocation,
+  deliverAt: string,
+): Promise<Order> {
+  return request<Order>('/api/orders', { method: 'POST', token, body: { vendorId, lines, location, deliverAt } })
+}
+
+export function payOrder(token: string, id: number, method: 'MBWAY' | 'CARD'): Promise<Order> {
+  return request<Order>(`/api/orders/${id}/payment`, { method: 'POST', token, body: { method } })
+}

@@ -1,0 +1,118 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import CustomerPanel from './CustomerPanel'
+
+const vendors = [{ id: 2, name: 'Cantina do Crasto', openNow: true, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }] }]
+const products = [
+  { id: 20, vendorId: 2, name: 'Francesinha', description: '', price: 4.5, available: true },
+  { id: 21, vendorId: 2, name: 'Sopa do dia', description: '', price: 0.8, available: true },
+]
+const buildings = [{ id: 4, name: 'Edifício 4 — DETI', latitude: 40.63, longitude: -8.66, rooms: ['4.1.08', '4.2.15'] }]
+const order = {
+  id: 101,
+  vendorId: 2,
+  vendorName: 'Cantina do Crasto',
+  status: 'AWAITING_PAYMENT',
+  lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 2 }],
+  locationKind: 'CAMPUS',
+  location: 'Edifício 4 — DETI, 4.2.15',
+  deliverAt: '2026-11-24T13:05:00Z',
+  createdAt: '2026-11-24T10:50:00Z',
+  itemsTotal: 9,
+  deliveryFee: 1.5,
+  tip: 0,
+  total: 10.5,
+  paymentMethod: null,
+  deliveryCode: '4821',
+}
+
+type Handler = (init?: RequestInit) => Response
+
+function mockApi(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const handler = routes[`${init?.method ?? 'GET'} ${url}`]
+    return handler ? handler(init) : new Response('not found', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const base: Record<string, Handler> = {
+  'GET /api/vendors': () => Response.json(vendors),
+  'GET /api/vendors/2/products': () => Response.json(products),
+  'GET /api/buildings': () => Response.json(buildings),
+  'GET /api/orders': () => Response.json([]),
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+async function fillCartAndPlace(user: ReturnType<typeof userEvent.setup>) {
+  const menu = await screen.findByRole('list', { name: 'Ementa' })
+  await user.click(within(menu).getByRole('button', { name: 'Adicionar Francesinha' }))
+  await user.click(within(menu).getByRole('button', { name: 'Adicionar Francesinha' }))
+  await user.selectOptions(await screen.findByLabelText('Edifício'), '4')
+  await user.selectOptions(screen.getByLabelText('Sala'), '4.2.15')
+  await user.type(screen.getByLabelText('Entregar às'), '2026-11-24T13:05')
+  await user.click(screen.getByRole('button', { name: 'Encomendar' }))
+}
+
+describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
+  it('orders from the menu to a room on campus', async () => {
+    const fetchMock = mockApi({ ...base, 'POST /api/orders': () => Response.json(order, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartAndPlace(user)
+
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    expect(card).toHaveTextContent('Por pagar')
+    expect(card).toHaveTextContent('10,50 €')
+    const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/orders' && init?.method === 'POST')!
+    const body = JSON.parse(String(post[1]!.body))
+    expect(body.vendorId).toBe(2)
+    expect(body.lines).toEqual([{ productId: 20, quantity: 2 }])
+    expect(body.location).toEqual({ buildingId: 4, room: '4.2.15' })
+    expect(new Date(body.deliverAt).getTime()).toBe(new Date('2026-11-24T13:05').getTime())
+  })
+
+  it('pays with MB WAY and shows the delivery code', async () => {
+    mockApi({
+      ...base,
+      'POST /api/orders': () => Response.json(order, { status: 201 }),
+      'POST /api/orders/101/payment': () => Response.json({ ...order, status: 'PAID', paymentMethod: 'MBWAY' }),
+    })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartAndPlace(user)
+    await user.click(await screen.findByRole('button', { name: 'Pagar com MB WAY' }))
+
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    expect(await within(card).findByText('Pago')).toBeInTheDocument()
+    expect(card).toHaveTextContent('Código de entrega: 4821')
+  })
+
+  it('shows why an order is refused', async () => {
+    mockApi({
+      ...base,
+      'POST /api/orders': () =>
+        Response.json({ status: 422, detail: 'Cantina do Crasto does not serve at the requested time' }, { status: 422 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartAndPlace(user)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('does not serve at the requested time')
+  })
+
+  it('lists the customer orders with their state', async () => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'READY' }]) })
+
+    render(<CustomerPanel token="t" />)
+
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    expect(card).toHaveTextContent('Pronto')
+  })
+})

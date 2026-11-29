@@ -1,0 +1,281 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  fetchBuildings,
+  fetchMyOrders,
+  payOrder,
+  placeOrder,
+  type Building,
+  type Order,
+  type OrderLocation,
+  type OrderStatus,
+  type Product,
+  type Vendor,
+} from './api'
+import MenuBrowser from './MenuBrowser'
+import { dayHourMinute, euros } from './time'
+
+interface Props {
+  token: string
+}
+
+interface CartLine {
+  product: Product
+  quantity: number
+}
+
+const REFRESH_MS = 5000
+
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT: 'Por pagar',
+  PAID: 'Pago',
+  READY: 'Pronto',
+  ASSIGNED: 'Atribuído',
+  PICKED_UP: 'Recolhido',
+  DELIVERED: 'Entregue',
+  CANCELLED: 'Cancelado',
+}
+
+function message(err: unknown) {
+  return err instanceof Error ? err.message : 'Erro inesperado.'
+}
+
+/** US3.1–US3.5: the customer orders from a menu, picks where and when, pays and follows the order. */
+export default function CustomerPanel({ token }: Props) {
+  const [vendor, setVendor] = useState<Vendor | null>(null)
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [buildings, setBuildings] = useState<Building[]>([])
+  const [where, setWhere] = useState<'campus' | 'address'>('campus')
+  const [buildingId, setBuildingId] = useState('')
+  const [room, setRoom] = useState('')
+  const [address, setAddress] = useState('')
+  const [lat, setLat] = useState('')
+  const [lon, setLon] = useState('')
+  const [deliverAt, setDeliverAt] = useState('')
+  const [orders, setOrders] = useState<Order[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    fetchBuildings(token)
+      .then((list) => active && setBuildings(list))
+      .catch(() => undefined)
+    const load = () =>
+      fetchMyOrders(token)
+        .then((list) => active && setOrders(list))
+        .catch(() => undefined)
+    load()
+    // US3.5: the state follows without reloading the page.
+    const timer = setInterval(load, REFRESH_MS)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [token])
+
+  function add(p: Product, v: Vendor) {
+    if (vendor && vendor.id !== v.id) {
+      setCart([{ product: p, quantity: 1 }])
+    } else {
+      setCart((lines) => {
+        const found = lines.find((l) => l.product.id === p.id)
+        return found
+          ? lines.map((l) => (l.product.id === p.id ? { ...l, quantity: l.quantity + 1 } : l))
+          : [...lines, { product: p, quantity: 1 }]
+      })
+    }
+    setVendor(v)
+  }
+
+  function changeQuantity(id: number, delta: number) {
+    setCart((lines) =>
+      lines.map((l) => (l.product.id === id ? { ...l, quantity: l.quantity + delta } : l)).filter((l) => l.quantity > 0),
+    )
+  }
+
+  function useMyLocation() {
+    navigator.geolocation?.getCurrentPosition((pos) => {
+      setLat(pos.coords.latitude.toFixed(5))
+      setLon(pos.coords.longitude.toFixed(5))
+    })
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!vendor || cart.length === 0) return
+    setError(null)
+    const location: OrderLocation =
+      where === 'campus'
+        ? { buildingId: Number(buildingId), room }
+        : { address, latitude: Number(lat), longitude: Number(lon) }
+    try {
+      const placed = await placeOrder(
+        token,
+        vendor.id,
+        cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+        location,
+        new Date(deliverAt).toISOString(),
+      )
+      setOrders((list) => [placed, ...list.filter((o) => o.id !== placed.id)])
+      setCart([])
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
+  async function pay(o: Order, method: 'MBWAY' | 'CARD') {
+    setError(null)
+    try {
+      const paid = await payOrder(token, o.id, method)
+      setOrders((list) => list.map((x) => (x.id === paid.id ? paid : x)))
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
+  const building = buildings.find((b) => String(b.id) === buildingId)
+  const itemsTotal = cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
+
+  return (
+    <>
+      <MenuBrowser
+        actions={(p, v) => (
+          <button type="button" className="secondary small" onClick={() => add(p, v)} aria-label={`Adicionar ${p.name}`}>
+            Adicionar
+          </button>
+        )}
+      />
+
+      {cart.length > 0 && vendor && (
+        <section aria-label="Carrinho" className="panel mine">
+          <h2>Carrinho · {vendor.name}</h2>
+          <ul className="cart">
+            {cart.map((l) => (
+              <li key={l.product.id}>
+                <span>{l.product.name}</span>
+                <span className="qty">
+                  <button type="button" className="secondary small" onClick={() => changeQuantity(l.product.id, -1)} aria-label={`Menos ${l.product.name}`}>
+                    −
+                  </button>
+                  {l.quantity}
+                  <button type="button" className="secondary small" onClick={() => changeQuantity(l.product.id, 1)} aria-label={`Mais ${l.product.name}`}>
+                    +
+                  </button>
+                </span>
+                <span className="price">{euros(l.product.price * l.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">Produtos: {euros(itemsTotal)} · a taxa de entrega depende do local (campus ou morada).</p>
+
+          <form className="checkout" onSubmit={submit}>
+            <fieldset>
+              <legend>Onde entregar</legend>
+              <label className="radio">
+                <input type="radio" checked={where === 'campus'} onChange={() => setWhere('campus')} /> No campus
+              </label>
+              <label className="radio">
+                <input type="radio" checked={where === 'address'} onChange={() => setWhere('address')} /> Numa morada perto
+              </label>
+            </fieldset>
+
+            {where === 'campus' ? (
+              <div className="row">
+                <label>
+                  Edifício
+                  <select value={buildingId} onChange={(e) => { setBuildingId(e.target.value); setRoom('') }} required>
+                    <option value="" disabled>
+                      Escolhe…
+                    </option>
+                    {buildings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sala
+                  <select value={room} onChange={(e) => setRoom(e.target.value)} required disabled={!building}>
+                    <option value="" disabled>
+                      Escolhe…
+                    </option>
+                    {building?.rooms.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <div className="row">
+                <label className="wide">
+                  Morada
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} required />
+                </label>
+                <label>
+                  Latitude
+                  <input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} required />
+                </label>
+                <label>
+                  Longitude
+                  <input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} required />
+                </label>
+                <button type="button" className="secondary" onClick={useMyLocation}>
+                  Usar a minha localização
+                </button>
+              </div>
+            )}
+
+            <label>
+              Entregar às
+              <input type="datetime-local" value={deliverAt} onChange={(e) => setDeliverAt(e.target.value)} required />
+            </label>
+            <button type="submit">Encomendar</button>
+          </form>
+        </section>
+      )}
+
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+
+      {orders.length > 0 && (
+        <section aria-label="Os meus pedidos" className="panel">
+          <h2>Os meus pedidos</h2>
+          {orders.map((o) => (
+            <section key={o.id} aria-label={`Pedido ${o.id}`} className="order">
+              <div className="ticket-head">
+                <strong>#{o.id} · {o.vendorName}</strong>
+                <span className={`state state-${o.status.toLowerCase()}`}>{STATUS_LABEL[o.status]}</span>
+              </div>
+              <p className="muted">
+                {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
+              </p>
+              <p>
+                Total {euros(o.total)} <span className="muted">(entrega {euros(o.deliveryFee)})</span>
+              </p>
+              {o.status === 'AWAITING_PAYMENT' && (
+                <div className="actions">
+                  <button type="button" onClick={() => pay(o, 'MBWAY')}>
+                    Pagar com MB WAY
+                  </button>
+                  <button type="button" className="secondary" onClick={() => pay(o, 'CARD')}>
+                    Pagar com cartão
+                  </button>
+                </div>
+              )}
+              {o.status !== 'AWAITING_PAYMENT' && o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && (
+                <p className="code-line">
+                  Código de entrega: <strong>{o.deliveryCode}</strong>
+                </p>
+              )}
+            </section>
+          ))}
+        </section>
+      )}
+    </>
+  )
+}

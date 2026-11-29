@@ -1,0 +1,84 @@
+package pt.ua.cantinago.orders.api;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.OrderService.LineRequest;
+import pt.ua.cantinago.orders.OrderService.LocationRequest;
+import pt.ua.cantinago.orders.PaymentMethod;
+import pt.ua.cantinago.orders.domain.Building;
+import pt.ua.cantinago.orders.domain.Order;
+
+/** The customer orders, pays and follows a meal (US3.1, US3.2, US3.3, US3.5); US8.1 buildings. */
+@RestController
+public class OrderController {
+
+    private final OrderService orders;
+
+    public OrderController(OrderService orders) {
+        this.orders = orders;
+    }
+
+    public record Line(@NotNull Long productId, @Min(1) int quantity) {}
+
+    public record PlaceRequest(@NotNull Long vendorId, @NotEmpty List<@Valid Line> lines,
+            @NotNull LocationRequest location, @NotNull Instant deliverAt) {}
+
+    public record PayRequest(@NotNull PaymentMethod method) {}
+
+    public record BuildingDto(Long id, String name, double latitude, double longitude, List<String> rooms) {
+
+        static BuildingDto from(Building b) {
+            return new BuildingDto(b.getId(), b.getName(), b.getLatitude(), b.getLongitude(), b.getRooms());
+        }
+    }
+
+    @PostMapping("/api/orders")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<OrderDto> place(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PlaceRequest req) {
+        List<LineRequest> lines = req.lines().stream().map(l -> new LineRequest(l.productId(), l.quantity())).toList();
+        Order o = orders.place(userId(jwt), req.vendorId(), lines, req.location(), req.deliverAt());
+        return ResponseEntity.created(URI.create("/api/orders/" + o.getId())).body(OrderDto.from(o));
+    }
+
+    @PostMapping("/api/orders/{id}/payment")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto pay(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody PayRequest req) {
+        return OrderDto.from(orders.pay(userId(jwt), id, req.method()));
+    }
+
+    @GetMapping("/api/orders/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto one(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return OrderDto.from(orders.mine(userId(jwt), id));
+    }
+
+    @GetMapping("/api/orders")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public List<OrderDto> mine(@AuthenticationPrincipal Jwt jwt) {
+        return orders.myOrders(userId(jwt)).stream().map(OrderDto::from).toList();
+    }
+
+    @GetMapping("/api/buildings")
+    public List<BuildingDto> buildings() {
+        return orders.buildings().stream().map(BuildingDto::from).toList();
+    }
+
+    private static long userId(Jwt jwt) {
+        return Long.parseLong(jwt.getSubject());
+    }
+}

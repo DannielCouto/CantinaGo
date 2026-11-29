@@ -31,6 +31,7 @@ public class Charge {
     private String gatewayRef;
     private String declineReason;
     private Long rentalId;
+    private Long orderId;
     private Instant createdAt;
 
     protected Charge() {
@@ -47,6 +48,17 @@ public class Charge {
         c.gatewayRef = result.gatewayRef();
         c.declineReason = result.reason();
         return c;
+    }
+
+    /** A charge tied to a meal order (US3.3). */
+    public static Charge ofOrder(ChargeType type, BigDecimal amount, long orderId, Instant at, GatewayResult result) {
+        Charge c = of(type, amount, null, at, result);
+        c.orderId = orderId;
+        return c;
+    }
+
+    public Long getOrderId() {
+        return orderId;
     }
 
     public Long getId() {

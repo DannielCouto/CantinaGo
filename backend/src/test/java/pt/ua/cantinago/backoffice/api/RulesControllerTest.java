@@ -41,6 +41,9 @@ class RulesControllerTest {
     @MockitoBean
     private UsageRulesService rules;
 
+    @MockitoBean
+    private pt.ua.cantinago.backoffice.OrderRulesService orderRules;
+
     @Test
     void anyAuthenticatedUserReadsTheRules() throws Exception {
         when(rules.current()).thenReturn(DEFAULTS);
@@ -78,5 +81,16 @@ class RulesControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
         verify(rules, never()).update(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void courierCannotChangeTheOrderRules() throws Exception {
+        mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_COURIER")))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"serviceRadiusKm":3.0,"campusLatitude":40.63,"campusLongitude":-8.65,"campusFee":1.50,
+                                 "addressFee":2.50,"minLeadMinutes":30,"maxOrdersNormalBike":2,"maxOrdersCargoBike":4,
+                                 "acceptSeconds":60}"""))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(orderRules);
     }
 }

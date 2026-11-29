@@ -19,6 +19,12 @@ public class ApiExceptionHandler {
                 "The request conflicts with another one that was processed first; try again");
     }
 
+    /** An operation that does not fit the current state of the resource (lifecycle, 3.3). */
+    @ExceptionHandler(IllegalStateException.class)
+    ProblemDetail invalidState(IllegalStateException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badRequest(IllegalArgumentException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
