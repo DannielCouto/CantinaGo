@@ -9,6 +9,7 @@ function mockApi(login: (body: { email: string; password: string }) => Response)
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/login') return login(JSON.parse(String(init?.body)))
     if (url === '/api/stations') return Response.json([])
+    if (url === '/api/vendors') return Response.json([])
     return new Response('not found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)

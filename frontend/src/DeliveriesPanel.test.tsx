@@ -1,0 +1,106 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import DeliveriesPanel from './DeliveriesPanel'
+
+const offer = {
+  orderId: 101,
+  vendorName: 'Cantina do Crasto',
+  location: 'Edifício 4 — DETI, 4.2.15',
+  deliverAt: '2026-11-24T13:05:00Z',
+  fee: 1.5,
+  expiresAt: new Date(Date.now() + 60_000).toISOString(),
+}
+const assigned = {
+  id: 101,
+  vendorName: 'Cantina do Crasto',
+  status: 'ASSIGNED',
+  lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
+  location: 'Edifício 4 — DETI, 4.2.15',
+  latitude: 40.63,
+  longitude: -8.66,
+  deliverAt: '2026-11-24T13:05:00Z',
+  fee: 1.5,
+  tip: 0,
+  pickupToken: 'pickup-token-abc',
+}
+const earnings = { deliveries: [], today: 4, thisMonth: 5.5, total: 7 }
+
+type Handler = (init?: RequestInit) => Response
+
+function mockApi(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const handler = routes[`${init?.method ?? 'GET'} ${url}`]
+    return handler ? handler(init) : new Response('not found', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const base: Record<string, Handler> = {
+  'GET /api/deliveries': () => Response.json([]),
+  'GET /api/earnings': () => Response.json(earnings),
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('DeliveriesPanel (US6.1, US3.7, US9.1)', () => {
+  it('shows the earnings of today and this month', async () => {
+    mockApi(base)
+
+    render(<DeliveriesPanel token="t" />)
+
+    const e = await screen.findByRole('list', { name: 'Ganhos' })
+    expect(e).toHaveTextContent('Hoje4,00 €')
+    expect(e).toHaveTextContent('Este mês5,50 €')
+  })
+
+  it('takes an offer and shows the pickup QR', async () => {
+    mockApi({
+      ...base,
+      'POST /api/deliveries/offer': () => Response.json(offer),
+      'POST /api/deliveries/101/accept': () => Response.json(assigned),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+    const card = await screen.findByRole('region', { name: 'Proposta' })
+    expect(card).toHaveTextContent('Cantina do Crasto')
+    expect(card).toHaveTextContent('1,50 €')
+    await user.click(within(card).getByRole('button', { name: 'Aceitar' }))
+
+    expect(await screen.findByRole('img', { name: 'QR de recolha do pedido 101' })).toBeInTheDocument()
+  })
+
+  it('says why an order cannot be taken (BR8)', async () => {
+    mockApi({
+      ...base,
+      'POST /api/deliveries/offer': () =>
+        Response.json({ status: 409, detail: 'Unlock an e-bike before taking orders' }, { status: 409 }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unlock an e-bike before taking orders')
+  })
+
+  it('confirms a delivery with the customer code', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/deliveries': () => Response.json([{ ...assigned, status: 'PICKED_UP' }]),
+      'POST /api/deliveries/101/deliver': () => Response.json({ ...assigned, status: 'DELIVERED' }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.type(await screen.findByLabelText('Código do cliente para o pedido 101'), '4821')
+    await user.click(screen.getByRole('button', { name: 'Confirmar entrega 101' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Pedido 101 entregue')
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/deliveries/101/deliver')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ code: '4821' })
+  })
+})

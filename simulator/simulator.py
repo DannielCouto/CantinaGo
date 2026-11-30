@@ -2,7 +2,9 @@
 
 Publishes one reading per e-bike every TICK_SECONDS on cantinago/telemetry/<code>.
 Batteries slowly drain while "riding" and recharge while docked, so the backend sees
-e-bikes cross the BR1 minimum (20 %) in both directions.
+e-bikes cross the BR1 minimum (20 %) in both directions. Now and then a reading carries a
+fault event ("battery", "brakes", "tyre", "light"), which the backend turns into a
+maintenance ticket (BR12).
 """
 
 import json
@@ -20,6 +22,9 @@ BROKER_PORT = int(os.getenv("MQTT_PORT", "1883"))
 TICK_SECONDS = float(os.getenv("TICK_SECONDS", "5"))
 FLEET_SIZE = int(os.getenv("FLEET_SIZE", "30"))
 SEED = os.getenv("SEED")
+# Chance per reading of a fault event; 0.0005 with 30 bikes every 5 s is about one every 6 min.
+FAULT_PROBABILITY = float(os.getenv("FAULT_PROBABILITY", "0.0005"))
+FAULTS = ("battery", "brakes", "tyre", "light")
 
 running = True
 
@@ -75,6 +80,9 @@ def main():
                 "locked": not bike["riding"],
                 "timestamp": now,
             }
+            if rng.random() < FAULT_PROBABILITY:
+                payload["fault"] = rng.choice(FAULTS)
+                print(f"fault {payload['fault']} on {code}", flush=True)
             client.publish(f"cantinago/telemetry/{code}", json.dumps(payload), qos=1)
         time.sleep(TICK_SECONDS)
     client.loop_stop()

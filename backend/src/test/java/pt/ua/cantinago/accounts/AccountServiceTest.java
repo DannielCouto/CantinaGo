@@ -95,6 +95,14 @@ class AccountServiceTest {
     }
 
     @Test
+    void usersWithRoleFiltersByRole() {
+        UserAccount joao = UserAccount.withId(3L, "João", "joao@ua.test", Set.of(Role.TECHNICIAN));
+        when(users.findAllByOrderByName()).thenReturn(java.util.List.of(tiago, joao));
+
+        assertThat(accounts.usersWithRole(Role.TECHNICIAN)).containsExactly(joao);
+    }
+
+    @Test
     void createUserHashesThePassword() {
         when(users.existsByEmailIgnoreCase("ines@ua.pt")).thenReturn(false);
 

@@ -1,0 +1,52 @@
+package pt.ua.cantinago.acceptance;
+
+import io.cucumber.java.After;
+import io.cucumber.java.Before;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Every scenario starts from the seed data: no reservations or rentals, the fleet as seeded. */
+public class ScenarioReset {
+
+    private static List<Map<String, Object>> seededFleet;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TestClock clock;
+
+    @Autowired
+    private SwitchablePaymentGateway gateway;
+
+    @Before(order = 0)
+    public void snapshotFleetOnce() {
+        if (seededFleet == null) {
+            seededFleet = jdbc.queryForList("SELECT id, status, battery, station_id, locked FROM ebikes");
+        }
+    }
+
+    @After(order = 0)
+    public void restore() {
+        jdbc.update("UPDATE products SET sold_out = FALSE");
+        jdbc.update("DELETE FROM tickets");
+        jdbc.update("DELETE FROM charges");
+        jdbc.update("DELETE FROM orders");
+        jdbc.update("DELETE FROM rentals");
+        jdbc.update("DELETE FROM reservations");
+        List<Object> seededIds = seededFleet.stream().map(b -> b.get("id")).toList();
+        jdbc.queryForList("SELECT id FROM ebikes", Long.class).stream()
+                .filter(id -> !seededIds.contains(id))
+                .forEach(id -> jdbc.update("DELETE FROM ebikes WHERE id = ?", id));
+        for (Map<String, Object> bike : seededFleet) {
+            jdbc.update("UPDATE ebikes SET status = ?, battery = ?, station_id = ?, locked = ?,"
+                            + " maintenance_pending = FALSE WHERE id = ?",
+                    bike.get("status"), bike.get("battery"), bike.get("station_id"), bike.get("locked"),
+                    bike.get("id"));
+        }
+        clock.reset();
+        gateway.decline(false);
+    }
+}

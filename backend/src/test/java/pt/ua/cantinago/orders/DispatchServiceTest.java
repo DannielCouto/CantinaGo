@@ -1,0 +1,190 @@
+package pt.ua.cantinago.orders;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import pt.ua.cantinago.backoffice.OrderRules;
+import pt.ua.cantinago.backoffice.OrderRulesService;
+import pt.ua.cantinago.fleet.domain.EBikeType;
+import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderFixtures;
+import pt.ua.cantinago.orders.domain.OrderRepository;
+import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.orders.domain.Proposal;
+import pt.ua.cantinago.orders.domain.ProposalRepository;
+import pt.ua.cantinago.orders.domain.ProposalStatus;
+
+class DispatchServiceTest {
+
+    private static final long TIAGO = 6L;
+    private static final Instant NOW = Instant.parse("2026-11-24T12:00:00Z");
+
+    private final OrderRepository orders = mock(OrderRepository.class);
+    private final ProposalRepository proposals = mock(ProposalRepository.class);
+    private final CourierBikes bikes = mock(CourierBikes.class);
+    private final OrderRulesService rules = mock(OrderRulesService.class);
+    private final MovableClock clock = new MovableClock(NOW);
+    private DispatchService dispatch;
+    private Order p101;
+
+    @BeforeEach
+    void setUp() {
+        dispatch = new DispatchService(orders, proposals, bikes, rules, clock);
+        when(rules.current()).thenReturn(OrderRules.defaults());
+        when(bikes.typeInUse(TIAGO)).thenReturn(Optional.of(EBikeType.NORMAL));
+        when(orders.countByCourierIdAndStatusIn(TIAGO, List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP))).thenReturn(0L);
+        p101 = OrderFixtures.order(OrderStatus.READY);
+        ReflectionTestUtils.setField(p101, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(p101));
+        when(orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY)).thenReturn(List.of(p101));
+        when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of());
+        when(proposals.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private Proposal proposedToTiago() {
+        Proposal p = Proposal.of(101L, TIAGO, NOW, Duration.ofSeconds(60));
+        when(proposals.findFirstByOrderIdAndCourierIdAndStatus(101L, TIAGO, ProposalStatus.ACTIVE)).thenReturn(Optional.of(p));
+        return p;
+    }
+
+    @Test
+    void offerProposesTheNextReadyOrderForTheTimeLimit() {
+        Optional<Proposal> offer = dispatch.offer(TIAGO);
+
+        assertThat(offer).get().extracting(Proposal::getOrderId).isEqualTo(101L);
+        assertThat(offer.get().getExpiresAt()).isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void anOrderProposedToSomeoneElseIsNotOffered() {
+        Proposal other = Proposal.of(101L, 15L, NOW, Duration.ofSeconds(60));
+        when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of(other));
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    /** BR17: without an answer in 60 s the order is free for other couriers. */
+    @Test
+    void br17AnExpiredProposalFreesTheOrder() {
+        Proposal other = Proposal.of(101L, 15L, NOW.minusSeconds(60), Duration.ofSeconds(60));
+        when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of(other));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(101L);
+        assertThat(other.getStatus()).isEqualTo(ProposalStatus.EXPIRED);
+    }
+
+    @Test
+    void aRefusedOrderIsNotOfferedAgainToTheSameCourier() {
+        when(proposals.existsByOrderIdAndCourierIdAndStatus(101L, TIAGO, ProposalStatus.REFUSED)).thenReturn(true);
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    @Test
+    void br8NoOfferWithoutABikeInUse() {
+        when(bikes.typeInUse(TIAGO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> dispatch.offer(TIAGO)).isInstanceOf(CannotTakeOrderException.class);
+    }
+
+    @Test
+    void acceptWithinTheTimeLimitAssigns() {
+        proposedToTiago();
+        clock.advance(Duration.ofSeconds(59));
+
+        Order o = dispatch.accept(TIAGO, 101L);
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.ASSIGNED);
+        assertThat(o.getCourierId()).isEqualTo(TIAGO);
+    }
+
+    /** BR17: at 60 s the proposal has expired. */
+    @Test
+    void br17AcceptAfterTheTimeLimitIsRefused() {
+        Proposal p = proposedToTiago();
+        clock.advance(Duration.ofSeconds(60));
+
+        assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+        assertThat(p101.getStatus()).isEqualTo(OrderStatus.READY);
+        assertThat(p.getStatus()).isEqualTo(ProposalStatus.EXPIRED);
+    }
+
+    @Test
+    void cannotAcceptAnOrderNotProposedToYou() {
+        assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+    }
+
+    /** BR8: normal bike up to 2 orders at once, cargo bike up to 4. */
+    @ParameterizedTest(name = "{0} with {1} to deliver -> accepted={2}")
+    @CsvSource({"NORMAL, 1, true", "NORMAL, 2, false", "CARGO, 3, true", "CARGO, 4, false"})
+    void br8SimultaneousOrdersByBikeType(EBikeType type, long carrying, boolean accepted) {
+        proposedToTiago();
+        when(bikes.typeInUse(TIAGO)).thenReturn(Optional.of(type));
+        when(orders.countByCourierIdAndStatusIn(TIAGO, List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP)))
+                .thenReturn(carrying);
+
+        if (accepted) {
+            assertThat(dispatch.accept(TIAGO, 101L).getStatus()).isEqualTo(OrderStatus.ASSIGNED);
+        } else {
+            assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+            assertThat(p101.getStatus()).isEqualTo(OrderStatus.READY);
+        }
+    }
+
+    @Test
+    void br8NoAcceptWithoutABikeInUse() {
+        proposedToTiago();
+        when(bikes.typeInUse(TIAGO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+    }
+
+    @Test
+    void refusingFreesTheOrder() {
+        Proposal p = proposedToTiago();
+
+        dispatch.refuse(TIAGO, 101L);
+
+        assertThat(p.getStatus()).isEqualTo(ProposalStatus.REFUSED);
+    }
+
+    private static final class MovableClock extends java.time.Clock {
+        private Instant now;
+
+        MovableClock(Instant start) {
+            now = start;
+        }
+
+        void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return java.time.ZoneOffset.UTC;
+        }
+
+        @Override
+        public java.time.Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+}

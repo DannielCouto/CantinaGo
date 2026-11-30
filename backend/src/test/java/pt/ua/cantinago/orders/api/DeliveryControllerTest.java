@@ -1,0 +1,148 @@
+package pt.ua.cantinago.orders.api;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import pt.ua.cantinago.ClockConfig;
+import pt.ua.cantinago.accounts.SecurityConfig;
+import pt.ua.cantinago.orders.CannotTakeOrderException;
+import pt.ua.cantinago.orders.DispatchService;
+import pt.ua.cantinago.orders.Earnings;
+import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderFixtures;
+import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.orders.domain.Proposal;
+import pt.ua.cantinago.orders.domain.WrongCodeException;
+
+@WebMvcTest({DeliveryController.class, StaffOrderController.class})
+@Import({SecurityConfig.class, ClockConfig.class})
+class DeliveryControllerTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private DispatchService dispatch;
+
+    @MockitoBean
+    private OrderService orders;
+
+    private static RequestPostProcessor tiago() {
+        return jwt().jwt(j -> j.subject("6")).authorities(new SimpleGrantedAuthority("ROLE_COURIER"));
+    }
+
+    private static Order order(OrderStatus status) {
+        Order o = OrderFixtures.order(status);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        return o;
+    }
+
+    @Test
+    void courierGetsAnOffer() throws Exception {
+        when(dispatch.offer(6L)).thenReturn(Optional.of(Proposal.of(101L, 6L, OrderFixtures.T, Duration.ofSeconds(60))));
+        when(dispatch.order(101L)).thenReturn(order(OrderStatus.READY));
+
+        mvc.perform(post("/api/deliveries/offer").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(101))
+                .andExpect(jsonPath("$.vendorName").value("Cantina do Crasto"))
+                .andExpect(jsonPath("$.fee").value(1.50))
+                .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"));
+    }
+
+    @Test
+    void noOfferIs204() throws Exception {
+        when(dispatch.offer(6L)).thenReturn(Optional.empty());
+
+        mvc.perform(post("/api/deliveries/offer").with(tiago())).andExpect(status().isNoContent());
+    }
+
+    /** The courier sees the pickup QR, never the customer's code. */
+    @Test
+    void acceptReturnsTheOrderWithItsQr() throws Exception {
+        Order o = order(OrderStatus.READY);
+        o.assign(6L, OrderFixtures.T);
+        when(dispatch.accept(6L, 101L)).thenReturn(o);
+
+        mvc.perform(post("/api/deliveries/101/accept").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"))
+                .andExpect(jsonPath("$.pickupToken").value("pickup-token"))
+                .andExpect(jsonPath("$.deliveryCode").doesNotExist());
+    }
+
+    @Test
+    void br8RefusalIs409() throws Exception {
+        when(dispatch.accept(6L, 101L)).thenThrow(new CannotTakeOrderException("A normal e-bike carries at most 2 orders at once"));
+
+        mvc.perform(post("/api/deliveries/101/accept").with(tiago())).andExpect(status().isConflict());
+    }
+
+    @Test
+    void refuse() throws Exception {
+        mvc.perform(post("/api/deliveries/101/refuse").with(tiago())).andExpect(status().isNoContent());
+        verify(dispatch).refuse(6L, 101L);
+    }
+
+    @Test
+    void wrongDeliveryCodeIs422() throws Exception {
+        when(dispatch.deliver(6L, 101L, "1111")).thenThrow(new WrongCodeException("Wrong delivery code"));
+
+        mvc.perform(post("/api/deliveries/101/deliver").with(tiago())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"1111\"}"))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void earnings() throws Exception {
+        when(dispatch.earnings(6L)).thenReturn(new Earnings(List.of(), new BigDecimal("4.00"), new BigDecimal("5.50"),
+                new BigDecimal("7.00")));
+
+        mvc.perform(get("/api/earnings").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.today").value(4.00))
+                .andExpect(jsonPath("$.thisMonth").value(5.50));
+    }
+
+    @Test
+    void customerCannotTakeDeliveries() throws Exception {
+        mvc.perform(post("/api/deliveries/offer")
+                        .with(jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isForbidden());
+    }
+
+    /** US4.3 */
+    @Test
+    void staffReadsTheQr() throws Exception {
+        Order o = order(OrderStatus.READY);
+        o.assign(6L, OrderFixtures.T);
+        o.pickUp("pickup-token", OrderFixtures.T);
+        when(orders.pickUp(9L, 101L, "pickup-token")).thenReturn(o);
+
+        mvc.perform(post("/api/orders/101/pickup")
+                        .with(jwt().jwt(j -> j.subject("9")).authorities(new SimpleGrantedAuthority("ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"pickup-token\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PICKED_UP"));
+    }
+}

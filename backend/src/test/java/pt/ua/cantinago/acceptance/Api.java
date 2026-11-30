@@ -4,6 +4,7 @@ import io.cucumber.spring.ScenarioScope;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -14,6 +15,7 @@ import org.springframework.web.client.RestClient;
 public class Api {
 
     static final String DEMO_PASSWORD = "acceptance-pw";
+    static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
 
     @LocalServerPort
     private int port;
