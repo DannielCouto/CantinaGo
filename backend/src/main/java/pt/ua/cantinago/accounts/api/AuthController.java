@@ -1,0 +1,31 @@
+package pt.ua.cantinago.accounts.api;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.accounts.AccountService;
+
+/** US1.1: log in with the university account (simulated: email and password). */
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AccountService accounts;
+
+    public AuthController(AccountService accounts) {
+        this.accounts = accounts;
+    }
+
+    public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
+
+    public record LoginResponse(String token, UserDto user) {}
+
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+        AccountService.Login login = accounts.login(req.email(), req.password());
+        return new LoginResponse(login.token(), UserDto.from(login.user()));
+    }
+}

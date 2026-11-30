@@ -31,3 +31,7 @@ cantinago:
     broker-url: ${MQTT_URL:tcp://localhost:1883}
     client-id: ${MQTT_CLIENT_ID:cantinago-backend}
     topic: cantinago/telemetry/+
+  demo-password: ${DEMO_PASSWORD:}
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    token-ttl: ${TOKEN_TTL:8h}

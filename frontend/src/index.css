@@ -39,6 +39,77 @@ body {
   padding: 1.5rem 1rem 3rem;
 }
 
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+h2 {
+  font-size: 1.125rem;
+  margin: 0 0 1rem;
+}
+
+.login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.login label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+  flex: 1 1 10rem;
+}
+
+.login .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+button {
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--surface);
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.secondary {
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
+
+.whoami {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.whoami .name {
+  font-weight: 600;
+}
+
+section + section {
+  margin-top: 2rem;
+}
+
 .masthead h1 {
   margin: 0;
   font-size: 1.75rem;
@@ -46,7 +117,7 @@ body {
 }
 
 .lede {
-  margin: 0.25rem 0 1.5rem;
+  margin: 0.25rem 0 0;
   color: var(--muted);
 }
 
@@ -66,7 +137,9 @@ body {
   flex: 1 1 12rem;
 }
 
-select {
+select,
+input,
+button {
   min-height: 44px; /* touch target for couriers on the move */
   padding: 0 0.75rem;
   font: inherit;

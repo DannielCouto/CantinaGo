@@ -19,7 +19,7 @@ function mockApi(routes: Record<string, unknown>) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('App', () => {
+describe('StationBrowser (US7.4)', () => {
   it('shows reservable e-bikes of the first station', async () => {
     mockApi({
       '/api/stations': stations,
@@ -48,7 +48,7 @@ describe('App', () => {
     await user.selectOptions(screen.getByLabelText('Tipo'), 'CARGO')
 
     expect(await screen.findByText('EB-11')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/stations/3/ebikes?type=CARGO')
+    expect(fetchMock).toHaveBeenCalledWith('/api/stations/3/ebikes?type=CARGO', expect.anything())
   })
 
   it('shows an error when the API is down', async () => {
