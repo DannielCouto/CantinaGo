@@ -24,7 +24,6 @@ const assigned = {
   tip: 0,
   pickupToken: 'pickup-token-abc',
 }
-const earnings = { deliveries: [], today: 4, thisMonth: 5.5, total: 7 }
 
 type Handler = (init?: RequestInit) => Response
 
@@ -39,48 +38,12 @@ function mockApi(routes: Record<string, Handler>) {
 
 const base: Record<string, Handler> = {
   'GET /api/deliveries': () => Response.json([]),
-  'GET /api/earnings': () => Response.json(earnings),
   'GET /api/deliveries/waiting': () => Response.json({ count: 0 }),
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('DeliveriesPanel (US6.1, US3.7, US9.1)', () => {
-  it('shows the earnings of today and this month', async () => {
-    mockApi(base)
-
-    render(<DeliveriesPanel token="t" />)
-
-    const e = await screen.findByRole('list', { name: 'Ganhos' })
-    expect(e).toHaveTextContent('Hoje4,00 €')
-    expect(e).toHaveTextContent('Este mês5,50 €')
-  })
-
-  it('lists what each delivery earned, with the tip', async () => {
-    mockApi({
-      ...base,
-      'GET /api/earnings': () =>
-        Response.json({
-          ...earnings,
-          deliveries: [
-            { orderId: 101, vendorName: 'Cantina do Crasto', deliveredAt: '2026-11-24T13:05:00Z', fee: 1.5, tip: 0.5, earning: 2 },
-            { orderId: 98, vendorName: 'Bar da Biblioteca', deliveredAt: '2026-11-23T12:10:00Z', fee: 2.5, tip: 0, earning: 2.5 },
-          ],
-        }),
-    })
-
-    render(<DeliveriesPanel token="t" />)
-
-    const list = await screen.findByRole('list', { name: 'Ganhos por entrega' })
-    const [first, second] = within(list).getAllByRole('listitem')
-    expect(first).toHaveTextContent('#101 · Cantina do Crasto')
-    expect(first).toHaveTextContent('2,00 €')
-    expect(first).toHaveTextContent('gorjeta 0,50 €')
-    expect(second).toHaveTextContent('#98 · Bar da Biblioteca')
-    expect(second).toHaveTextContent('2,50 €')
-    expect(second).not.toHaveTextContent('gorjeta')
-  })
-
+describe('DeliveriesPanel (US6.1, US3.7)', () => {
   it('tells the courier when an order becomes ready (US4.2)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
@@ -88,7 +51,7 @@ describe('DeliveriesPanel (US6.1, US3.7, US9.1)', () => {
       mockApi({ ...base, 'GET /api/deliveries/waiting': () => Response.json({ count }) })
 
       render(<DeliveriesPanel token="t" />)
-      await screen.findByRole('list', { name: 'Ganhos' })
+      await screen.findByRole('button', { name: 'Procurar pedido' })
       expect(screen.queryByText(/pronto para recolher/)).not.toBeInTheDocument()
       count = 1
       await act(() => vi.advanceTimersByTimeAsync(5000))
