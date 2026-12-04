@@ -2,6 +2,8 @@ package pt.ua.cantinago.accounts.api;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +28,13 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest req) {
         AccountService.Login login = accounts.login(req.email(), req.password());
+        return new LoginResponse(login.token(), UserDto.from(login.user()));
+    }
+
+    /** A new token with the current roles, so a newly approved courier needs no new login (US1.3). */
+    @PostMapping("/refresh")
+    public LoginResponse refresh(@AuthenticationPrincipal Jwt jwt) {
+        AccountService.Login login = accounts.refresh(Long.parseLong(jwt.getSubject()));
         return new LoginResponse(login.token(), UserDto.from(login.user()));
     }
 }

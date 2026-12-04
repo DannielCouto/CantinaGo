@@ -35,6 +35,13 @@ public class AccountService {
         return new Login(tokens.issue(user), user);
     }
 
+    /** A new token with the user's current roles, e.g. after a courier application is approved. */
+    @Transactional(readOnly = true)
+    public Login refresh(long userId) {
+        UserAccount user = users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        return new Login(tokens.issue(user), user);
+    }
+
     @Transactional(readOnly = true)
     public Optional<UserAccount> findById(long id) {
         return users.findById(id);

@@ -44,6 +44,23 @@ class AccountServiceTest {
     }
 
     @Test
+    void refreshIssuesTokenWithCurrentRoles() {
+        when(users.findById(7L)).thenReturn(Optional.of(tiago));
+
+        AccountService.Login login = accounts.refresh(7L);
+
+        assertThat(login.token()).isEqualTo("signed-token");
+        assertThat(login.user()).isSameAs(tiago);
+    }
+
+    @Test
+    void refreshForUnknownUserFails() {
+        when(users.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accounts.refresh(99L)).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
     void loginWithWrongPasswordFails() {
         assertThatThrownBy(() -> accounts.login("tiago@ua.pt", "wrong"))
                 .isInstanceOf(InvalidCredentialsException.class);

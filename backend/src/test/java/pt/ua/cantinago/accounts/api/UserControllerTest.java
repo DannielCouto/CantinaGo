@@ -53,6 +53,23 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.user.roles[0]").value("COURIER"));
     }
 
+    /** After a courier application is approved, a new token carries the new role. */
+    @Test
+    void refreshReturnsNewTokenWithCurrentRoles() throws Exception {
+        UserAccount approved = UserAccount.withId(8L, "Inês Carvalho", "ines@ua.test", Set.of(Role.CUSTOMER, Role.COURIER));
+        when(accounts.refresh(8L)).thenReturn(new AccountService.Login("fresh", approved));
+
+        mvc.perform(post("/api/auth/refresh").with(jwt().jwt(j -> j.subject("8"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("fresh"))
+                .andExpect(jsonPath("$.user.roles", org.hamcrest.Matchers.hasItem("COURIER")));
+    }
+
+    @Test
+    void refreshWithoutTokenIs401() throws Exception {
+        mvc.perform(post("/api/auth/refresh")).andExpect(status().isUnauthorized());
+    }
+
     @Test
     void badCredentialsAre401ProblemDetail() throws Exception {
         when(accounts.login(any(), any())).thenThrow(new InvalidCredentialsException());
