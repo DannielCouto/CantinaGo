@@ -131,7 +131,7 @@ export default function StaffPanel({ token }: Props) {
                 className="close-form"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  handOver(o, qr[o.id] ?? '')
+                  void handOver(o, qr[o.id] ?? '')
                 }}
               >
                 <input
