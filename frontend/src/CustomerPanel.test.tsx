@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomerPanel from './CustomerPanel'
 
 const vendors = [{ id: 2, name: 'Cantina do Crasto', openNow: true, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }] }]
@@ -53,6 +53,7 @@ async function fillCartAndPlace(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(menu).getByRole('button', { name: 'Adicionar Francesinha' }))
   await user.selectOptions(await screen.findByLabelText('Edifício'), '4')
   await user.selectOptions(screen.getByLabelText('Sala'), '4.2.15')
+  await user.clear(screen.getByLabelText('Entregar às'))
   await user.type(screen.getByLabelText('Entregar às'), '2026-11-24T13:05')
   await user.click(screen.getByRole('button', { name: 'Encomendar' }))
 }
@@ -111,6 +112,7 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
     mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'READY' }]) })
 
     render(<CustomerPanel token="t" />)
+    await userEvent.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
 
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
     expect(card).toHaveTextContent('Pronto')
@@ -125,6 +127,7 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
     const user = userEvent.setup()
 
     render(<CustomerPanel token="t" />)
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
     await user.click(await screen.findByRole('button', { name: 'Cancelar pedido 101' }))
 
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
@@ -133,3 +136,103 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
   })
 })
 
+describe('Customer space (SCRUM-575)', () => {
+  it('keeps the menu and the orders in separate tabs', async () => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([order]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    expect(await screen.findByRole('list', { name: 'Ementa' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Os meus pedidos' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
+
+    expect(await screen.findByRole('region', { name: 'Pedido 101' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Ementa' })).not.toBeInTheDocument()
+  })
+
+  it('opens the orders after ordering', async () => {
+    mockApi({ ...base, 'POST /api/orders': () => Response.json(order, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartAndPlace(user)
+
+    expect(await screen.findByRole('tab', { name: /Os meus pedidos/, selected: true })).toBeInTheDocument()
+  })
+
+  it('counts only the orders in progress', async () => {
+    mockApi({
+      ...base,
+      'GET /api/orders': () =>
+        Response.json([
+          { ...order, id: 1, status: 'PAID' },
+          { ...order, id: 2, status: 'PICKED_UP' },
+          { ...order, id: 3, status: 'DELIVERED' },
+          { ...order, id: 4, status: 'CANCELLED' },
+        ]),
+    })
+
+    render(<CustomerPanel token="t" />)
+
+    expect(await screen.findByRole('tab', { name: 'Os meus pedidos 2' })).toBeInTheDocument()
+  })
+
+  it('keeps the cart when the tab changes', async () => {
+    mockApi(base)
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
+    expect(screen.getByText('Ainda não tens pedidos.')).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'Encomendar' }))
+
+    expect(screen.getByRole('region', { name: 'Carrinho' })).toHaveTextContent('Francesinha')
+  })
+})
+
+describe('Suggested delivery time (US3.2)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-04T09:00') }) // a Friday
+    mockApi({
+      ...base,
+      'GET /api/vendors/2/products?date=2026-12-07': () => Response.json(products),
+    })
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+  it('fills in the delivery time for the day already chosen', async () => {
+    const user = setup()
+    render(<CustomerPanel token="t" />)
+
+    await user.selectOptions(await screen.findByLabelText('Dia'), '2026-12-07')
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T11:30')
+  })
+
+  it('follows the day when it changes with dishes in the cart', async () => {
+    const user = setup()
+    render(<CustomerPanel token="t" />)
+
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-04T11:30')
+    await user.selectOptions(screen.getByLabelText('Dia'), '2026-12-07')
+
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T11:30')
+  })
+
+  it('keeps the time the customer picked when they add another dish', async () => {
+    const user = setup()
+    render(<CustomerPanel token="t" />)
+
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+    fireEvent.change(screen.getByLabelText('Entregar às'), { target: { value: '2026-12-04T13:00' } })
+    await user.click(screen.getByRole('button', { name: 'Adicionar Sopa do dia' }))
+
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-04T13:00')
+  })
+})

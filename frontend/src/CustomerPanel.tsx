@@ -13,7 +13,8 @@ import {
   type Vendor,
 } from './api'
 import MenuBrowser from './MenuBrowser'
-import { dayHourMinute, euros } from './time'
+import Tabs from './Tabs'
+import { dayHourMinute, euros, suggestDelivery } from './time'
 
 interface Props {
   token: string
@@ -51,9 +52,12 @@ export default function CustomerPanel({ token }: Props) {
   const [address, setAddress] = useState('')
   const [lat, setLat] = useState('')
   const [lon, setLon] = useState('')
+  /** The day of the menu on screen, empty for today. */
+  const [day, setDay] = useState('')
   const [deliverAt, setDeliverAt] = useState('')
   const [orders, setOrders] = useState<Order[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<'order' | 'orders'>('order')
 
   useEffect(() => {
     let active = true
@@ -74,6 +78,7 @@ export default function CustomerPanel({ token }: Props) {
   }, [token])
 
   function add(p: Product, v: Vendor) {
+    if (cart.length === 0 || vendor?.id !== v.id) setDeliverAt(suggestDelivery(v.windows, day, new Date()))
     if (vendor && vendor.id !== v.id) {
       setCart([{ product: p, quantity: 1 }])
     } else {
@@ -85,6 +90,11 @@ export default function CustomerPanel({ token }: Props) {
       })
     }
     setVendor(v)
+  }
+
+  function changeDay(next: string) {
+    setDay(next)
+    if (vendor) setDeliverAt(suggestDelivery(vendor.windows, next, new Date()))
   }
 
   function changeQuantity(id: number, delta: number) {
@@ -118,6 +128,7 @@ export default function CustomerPanel({ token }: Props) {
       )
       setOrders((list) => [placed, ...list.filter((o) => o.id !== placed.id)])
       setCart([])
+      setTab('orders')
     } catch (err) {
       setError(message(err))
     }
@@ -144,11 +155,13 @@ export default function CustomerPanel({ token }: Props) {
   }
 
   const building = buildings.find((b) => String(b.id) === buildingId)
+  const inProgress = orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length
   const itemsTotal = cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
 
-  return (
-    <>
+  const shop = (
+    <div className="shop">
       <MenuBrowser
+        onDateChange={changeDay}
         actions={(p, v) => (
           <button type="button" className="secondary small" onClick={() => add(p, v)} aria-label={`Adicionar ${p.name}`}>
             Adicionar
@@ -246,51 +259,68 @@ export default function CustomerPanel({ token }: Props) {
           </form>
         </section>
       )}
+    </div>
+  )
 
+  const myOrders = (
+    <section aria-label="Os meus pedidos" className="panel">
+      <h2>Os meus pedidos</h2>
+      {orders.length === 0 && <p className="empty">Ainda não tens pedidos.</p>}
+      {orders.map((o) => (
+        <section key={o.id} aria-label={`Pedido ${o.id}`} className="order">
+          <div className="ticket-head">
+            <strong>#{o.id} · {o.vendorName}</strong>
+            <span className={`state state-${o.status.toLowerCase()}`}>{STATUS_LABEL[o.status]}</span>
+          </div>
+          <p className="muted">
+            {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
+          </p>
+          <p>
+            Total {euros(o.total)} <span className="muted">(entrega {euros(o.deliveryFee)})</span>
+          </p>
+          {o.status === 'AWAITING_PAYMENT' && (
+            <div className="actions">
+              <button type="button" onClick={() => pay(o, 'MBWAY')}>
+                Pagar com MB WAY
+              </button>
+              <button type="button" className="secondary" onClick={() => pay(o, 'CARD')}>
+                Pagar com cartão
+              </button>
+            </div>
+          )}
+          {(o.status === 'AWAITING_PAYMENT' || o.status === 'PAID') && (
+            <button type="button" className="secondary danger small" onClick={() => cancel(o)} aria-label={`Cancelar pedido ${o.id}`}>
+              Cancelar pedido
+            </button>
+          )}
+          {o.status !== 'AWAITING_PAYMENT' && o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && (
+            <p className="code-line">
+              Código de entrega: <strong>{o.deliveryCode}</strong>
+            </p>
+          )}
+        </section>
+      ))}
+    </section>
+  )
+
+  return (
+    <>
+      <Tabs
+        label="Espaço do cliente"
+        selected={tab}
+        onSelect={(next) => {
+          setError(null)
+          setTab(next)
+        }}
+        tabs={[
+          { id: 'order', label: 'Encomendar', content: shop },
+          { id: 'orders', label: 'Os meus pedidos', count: inProgress, content: myOrders },
+        ]}
+      />
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
-      )}
-
-      {orders.length > 0 && (
-        <section aria-label="Os meus pedidos" className="panel">
-          <h2>Os meus pedidos</h2>
-          {orders.map((o) => (
-            <section key={o.id} aria-label={`Pedido ${o.id}`} className="order">
-              <div className="ticket-head">
-                <strong>#{o.id} · {o.vendorName}</strong>
-                <span className={`state state-${o.status.toLowerCase()}`}>{STATUS_LABEL[o.status]}</span>
-              </div>
-              <p className="muted">
-                {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
-              </p>
-              <p>
-                Total {euros(o.total)} <span className="muted">(entrega {euros(o.deliveryFee)})</span>
-              </p>
-              {o.status === 'AWAITING_PAYMENT' && (
-                <div className="actions">
-                  <button type="button" onClick={() => pay(o, 'MBWAY')}>
-                    Pagar com MB WAY
-                  </button>
-                  <button type="button" className="secondary" onClick={() => pay(o, 'CARD')}>
-                    Pagar com cartão
-                  </button>
-                </div>
-              )}
-              {(o.status === 'AWAITING_PAYMENT' || o.status === 'PAID') && (
-                <button type="button" className="secondary danger small" onClick={() => cancel(o)} aria-label={`Cancelar pedido ${o.id}`}>
-                  Cancelar pedido
-                </button>
-              )}
-              {o.status !== 'AWAITING_PAYMENT' && o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && (
-                <p className="code-line">
-                  Código de entrega: <strong>{o.deliveryCode}</strong>
-                </p>
-              )}
-            </section>
-          ))}
-        </section>
       )}
     </>
   )

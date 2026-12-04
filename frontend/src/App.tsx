@@ -1,59 +1,118 @@
-import { useState } from 'react'
-import type { Session } from './api'
-import CourierPanel from './CourierPanel'
+import { useEffect, useState } from 'react'
+import { onSessionRefused, type Session } from './api'
+import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
-import DeliveriesPanel from './DeliveriesPanel'
 import FleetPanel from './FleetPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
-import StaffPanel from './StaffPanel'
 import RulesPanel from './RulesPanel'
+import SpaceChooser from './SpaceChooser'
+import StaffPanel from './StaffPanel'
+import StationBrowser from './StationBrowser'
 import TechnicianPanel from './TechnicianPanel'
 import TicketsPanel from './TicketsPanel'
-import StationBrowser from './StationBrowser'
-import { loadSession, saveSession } from './session'
+import { loadSession, loadSpace, saveSession, saveSpace } from './session'
+import { SPACES, spacesOf, type Space } from './spaces'
+
+function ManagementSpace({ session }: { session: Session }) {
+  const { token, user } = session
+  const operator = user.roles.includes('OPERATOR')
+  const manager = user.roles.includes('MANAGER')
+  return (
+    <>
+      {manager && <RulesPanel token={token} />}
+      {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
+      {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
+      {(operator || manager) && <FleetPanel token={token} canManage={operator} />}
+      <StationBrowser />
+    </>
+  )
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(loadSession)
+  const [chosen, setChosen] = useState<string | null>(loadSpace)
+  const [expired, setExpired] = useState(false)
+
+  const spaces = session ? spacesOf(session.user.roles) : []
+  const space = spaces.length === 1 ? spaces[0] : spaces.find((s) => s === chosen)
+
+  function choose(next: Space | null) {
+    saveSpace(next)
+    setChosen(next)
+  }
 
   function changeSession(next: Session | null) {
     saveSession(next)
     setSession(next)
+    choose(null)
+    setExpired(false)
   }
 
+  // Without this, every list would just look empty once the session stops being valid.
+  const token = session?.token
+  useEffect(
+    () =>
+      onSessionRefused((refused) => {
+        if (refused !== token) return // a late answer to an earlier session
+        saveSession(null)
+        saveSpace(null)
+        setSession(null)
+        setChosen(null)
+        setExpired(true)
+      }),
+    [token],
+  )
+
   return (
-    <main className="page">
-      <header className="masthead">
-        <div>
+    <div className="app" data-space={space}>
+      <header className="topbar">
+        <div className="topbar-in">
           <h1>CantinaGo</h1>
-          <p className="lede">Refeições da UA entregues por estudantes, nas e-bikes da universidade</p>
+          {space && <span className="space-name">{SPACES[space].name}</span>}
+          {session && (
+            <div className="whoami">
+              <span className="name">{session.user.name}</span>
+              {space && spaces.length > 1 && (
+                <button type="button" className="secondary small" onClick={() => choose(null)}>
+                  Mudar de espaço
+                </button>
+              )}
+              <button type="button" className="secondary small" onClick={() => changeSession(null)}>
+                Sair
+              </button>
+            </div>
+          )}
         </div>
-        {session ? (
-          <div className="whoami">
-            <span className="name">{session.user.name}</span>
-            <button type="button" className="secondary" onClick={() => changeSession(null)}>
-              Sair
-            </button>
-          </div>
-        ) : (
-          <LoginForm onLogin={changeSession} />
-        )}
       </header>
 
-      {session?.user.roles.includes('STAFF') && <StaffPanel token={session.token} />}
-      {!session && <MenuBrowser />}
-      {session?.user.roles.includes('CUSTOMER') && <CustomerPanel token={session.token} />}
-      {session?.user.roles.includes('MANAGER') && <RulesPanel token={session.token} />}
-      {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
-        <TicketsPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
-      )}
-      {session?.user.roles.includes('TECHNICIAN') && <TechnicianPanel token={session.token} />}
-      {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
-        <FleetPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
-      )}
-
-      {session?.user.roles.includes('COURIER') && <DeliveriesPanel token={session.token} />}
-      {session?.user.roles.includes('COURIER') ? <CourierPanel token={session.token} /> : <StationBrowser />}
-    </main>
+      <main className="page">
+        {!session && (
+          <>
+            <section aria-label="Bem-vindo" className="welcome">
+              <p className="lede">Refeições da UA entregues por estudantes, nas e-bikes da universidade</p>
+              {expired && (
+                <p role="alert" className="error">
+                  A tua sessão expirou. Entra outra vez.
+                </p>
+              )}
+              <LoginForm onLogin={changeSession} />
+            </section>
+            <MenuBrowser />
+            <StationBrowser />
+          </>
+        )}
+        {session && !space && <SpaceChooser name={session.user.name} spaces={spaces} onChoose={choose} />}
+        {session && space === 'customer' && <CustomerPanel token={session.token} />}
+        {session && space === 'courier' && <CourierSpace token={session.token} />}
+        {session && space === 'staff' && (
+          <>
+            <StaffPanel token={session.token} />
+            <StationBrowser />
+          </>
+        )}
+        {session && space === 'management' && <ManagementSpace session={session} />}
+      </main>
+    </div>
   )
 }

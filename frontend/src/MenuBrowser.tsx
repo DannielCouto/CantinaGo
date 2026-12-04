@@ -5,6 +5,8 @@ import { euros, nextWorkingDay } from './time'
 interface Props {
   /** Shown next to each available product (e.g. "add to cart"). */
   actions?: (product: Product, vendor: Vendor) => ReactNode
+  /** Told the day picked, empty for today. */
+  onDateChange?: (date: string) => void
 }
 
 function message(err: unknown) {
@@ -12,7 +14,7 @@ function message(err: unknown) {
 }
 
 /** US2.1: the menu of each point of sale, with prices, descriptions and hours. */
-export default function MenuBrowser({ actions }: Props = {}) {
+export default function MenuBrowser({ actions, onDateChange }: Props = {}) {
   const [vendors, setVendors] = useState<Vendor[]>([])
   const [vendorId, setVendorId] = useState<number | null>(null)
   const [next] = useState(() => nextWorkingDay(new Date()))
@@ -64,7 +66,13 @@ export default function MenuBrowser({ actions }: Props = {}) {
       </label>
       <label className="station-filter">
         Dia
-        <select value={date} onChange={(e) => setDate(e.target.value)}>
+        <select
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value)
+            onDateChange?.(e.target.value)
+          }}
+        >
           <option value="">Hoje</option>
           <option value={next.date}>{next.label}</option>
         </select>

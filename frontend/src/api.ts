@@ -61,6 +61,17 @@ interface RequestOptions {
   body?: unknown
 }
 
+type SessionRefused = (token: string) => void
+let sessionRefused: SessionRefused | null = null
+
+/** Calls the handler when the API refuses a token (expired, or signed before a restart of the backend). */
+export function onSessionRefused(handler: SessionRefused): () => void {
+  sessionRefused = handler
+  return () => {
+    if (sessionRefused === handler) sessionRefused = null
+  }
+}
+
 async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.token) headers.Authorization = `Bearer ${options.token}`
@@ -70,6 +81,7 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
 
   const res = await fetch(url, init)
   if (!res.ok) {
+    if (res.status === 401 && options.token) sessionRefused?.(options.token)
     let detail: string | undefined
     try {
       detail = ((await res.json()) as { detail?: string }).detail
