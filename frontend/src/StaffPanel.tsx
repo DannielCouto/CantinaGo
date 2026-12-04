@@ -58,7 +58,7 @@ export default function StaffPanel({ token }: Props) {
       fetchQueue(token, vendor.id)
         .then((list) => active && setQueue(list))
         .catch(() => undefined)
-    load()
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false

@@ -68,7 +68,7 @@ export default function TechnicianPanel({ token }: Props) {
                 className="close-form"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  close(t)
+                  void close(t)
                 }}
               >
                 <input

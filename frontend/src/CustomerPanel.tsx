@@ -64,7 +64,7 @@ export default function CustomerPanel({ token }: Props) {
       fetchMyOrders(token)
         .then((list) => active && setOrders(list))
         .catch(() => undefined)
-    load()
+    void load()
     // US3.5: the state follows without reloading the page.
     const timer = setInterval(load, REFRESH_MS)
     return () => {
