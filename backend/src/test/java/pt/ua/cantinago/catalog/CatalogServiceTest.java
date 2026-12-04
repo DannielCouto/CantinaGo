@@ -7,7 +7,9 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -25,6 +27,7 @@ import pt.ua.cantinago.catalog.domain.VendorRepository;
 class CatalogServiceTest {
 
     private static final long FERNANDA = 9L;
+    private static final LocalDate TUESDAY = LocalDate.of(2026, 11, 24);
 
     private final VendorRepository vendors = mock(VendorRepository.class);
     private final ProductRepository products = mock(ProductRepository.class);
@@ -65,14 +68,42 @@ class CatalogServiceTest {
     void menuListsTheProducts() {
         when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(peixe));
 
-        assertThat(at("2026-11-24T12:00:00Z").menu(2L)).containsExactly(peixe);
+        assertThat(at("2026-11-24T12:00:00Z").menu(2L, TUESDAY)).containsExactly(peixe);
+    }
+
+    /** US2.1: the menu of the day has only the dishes served on that weekday. */
+    @Test
+    void menuChangesWithTheDay() {
+        Product francesinha = new Product(2L, "Francesinha", "", new BigDecimal("4.50"),
+                Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY));
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(francesinha, peixe));
+        CatalogService catalog = at("2026-11-24T12:00:00Z");
+
+        assertThat(catalog.menu(2L, TUESDAY)).containsExactly(francesinha, peixe);
+        assertThat(catalog.menu(2L, TUESDAY.plusDays(1))).containsExactly(peixe);
+    }
+
+    /** The day is the current one in Lisbon, also when UTC is still on the day before. */
+    @Test
+    void menuWithoutADateIsTodaysInLisbon() {
+        Product francesinha = new Product(2L, "Francesinha", "", new BigDecimal("4.50"), Set.of(DayOfWeek.TUESDAY));
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(francesinha));
+
+        assertThat(at("2026-06-15T23:30:00Z").menu(2L, null)).containsExactly(francesinha);
+    }
+
+    @Test
+    void noMenuOnceTheServiceOfTheDayIsOver() {
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(peixe));
+
+        assertThat(at("2026-11-24T14:31:00Z").menu(2L, TUESDAY)).isEmpty();
     }
 
     @Test
     void menuOfAnUnknownVendorIs404() {
         when(vendors.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> at("2026-11-24T12:00:00Z").menu(99L)).isInstanceOf(VendorNotFoundException.class);
+        assertThatThrownBy(() -> at("2026-11-24T12:00:00Z").menu(99L, TUESDAY)).isInstanceOf(VendorNotFoundException.class);
     }
 
     /** US2.2: staff of the point of sale marks a dish as sold out. */
@@ -81,6 +112,16 @@ class CatalogServiceTest {
         Product p = at("2026-11-24T12:00:00Z").setSoldOut(FERNANDA, 2L, 20L, true);
 
         assertThat(p.isSoldOut()).isTrue();
+    }
+
+    @Test
+    void listsTheSoldOutProductsOfAPointOfSale() {
+        Product sopa = new Product(2L, "Sopa do dia", "", new BigDecimal("0.80"));
+        ReflectionTestUtils.setField(sopa, "id", 21L);
+        peixe.setSoldOut(true);
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(peixe, sopa));
+
+        assertThat(at("2026-11-24T12:00:00Z").soldOutProducts(2L)).containsExactly(20L);
     }
 
     @Test

@@ -57,6 +57,18 @@ class StaffOrderControllerTest {
                 .andExpect(jsonPath("$[0].pickupToken").doesNotExist());
     }
 
+    /** US2.2 */
+    @Test
+    void theQueueNamesTheSoldOutDishesOfAnOrder() throws Exception {
+        Order o = order(OrderStatus.PAID);
+        when(orders.queue(9L, 2L)).thenReturn(List.of(o));
+        when(orders.soldOutIn(o)).thenReturn(List.of("Francesinha"));
+
+        mvc.perform(get("/api/vendors/2/orders").with(fernanda()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].soldOut[0]").value("Francesinha"));
+    }
+
     /** US4.2 */
     @Test
     void staffMarksReady() throws Exception {

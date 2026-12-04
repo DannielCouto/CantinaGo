@@ -3,9 +3,11 @@ package pt.ua.cantinago.orders;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.OrderRules;
@@ -69,7 +71,7 @@ public class OrderService {
             throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
         }
         DeliveryLocation location = locate(where, r);
-        List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l)).toList();
+        List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l, at.toLocalDate())).toList();
         return orders.save(new Order(customerId, vendorId, vendor.getName(), orderLines, location, deliverAt,
                 clock.instant(), DeliveryFee.of(location, r), deliveryCode(), pickupToken()));
     }
@@ -105,6 +107,19 @@ public class OrderService {
         requireStaff(staffId, vendorId);
         return orders.findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(vendorId,
                 List.of(OrderStatus.PAID, OrderStatus.READY, OrderStatus.ASSIGNED));
+    }
+
+    /** US2.2: names of the dishes of a paid order, still to prepare, that sold out meanwhile. */
+    @Transactional(readOnly = true)
+    public List<String> soldOutIn(Order o) {
+        if (o.getStatus() != OrderStatus.PAID) {
+            return List.of();
+        }
+        Set<Long> soldOut = catalog.soldOutProducts(o.getVendorId());
+        return o.getLines().stream()
+                .filter(l -> soldOut.contains(l.productId()))
+                .map(OrderLine::productName)
+                .toList();
     }
 
     /** US4.2: the staff marks an order ready, so couriers can take it. */
@@ -167,13 +182,16 @@ public class OrderService {
         return DeliveryLocation.address(where.address(), where.latitude(), where.longitude());
     }
 
-    private OrderLine line(long vendorId, LineRequest l) {
+    private OrderLine line(long vendorId, LineRequest l, LocalDate day) {
         if (l.quantity() < 1) {
             throw new OrderRejectedException("Quantities must be at least 1");
         }
         Product p = catalog.product(l.productId());
         if (p.getVendorId() != vendorId) {
             throw new OrderRejectedException(p.getName() + " is not sold at this point of sale");
+        }
+        if (!p.isServedOn(day)) {
+            throw new OrderRejectedException(p.getName() + " is not on the menu of " + day);
         }
         if (p.isSoldOut()) {
             throw new OrderRejectedException(p.getName() + " is sold out");

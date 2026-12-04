@@ -272,8 +272,11 @@ export function fetchVendors(): Promise<Vendor[]> {
   return request<Vendor[]>('/api/vendors')
 }
 
-export function fetchMenu(vendorId: number): Promise<Product[]> {
-  return request<Product[]>(`/api/vendors/${vendorId}/products`)
+/** The menu of a day ("2026-11-30"), or today's. */
+export function fetchMenu(vendorId: number, date?: string): Promise<Product[]> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : ''
+  // The id comes from a response: as a number it cannot change the path.
+  return request<Product[]>(`/api/vendors/${Number(vendorId)}/products${query}`)
 }
 
 export function fetchMyVendors(token: string): Promise<Vendor[]> {
@@ -365,6 +368,8 @@ export interface QueuedOrder {
   createdAt: string
   readyAt: string | null
   courierId: number | null
+  /** Dishes of a paid order that sold out before being prepared (US2.2). */
+  soldOut: string[]
 }
 
 export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {
@@ -414,6 +419,11 @@ export interface Earnings {
 
 export async function requestOffer(token: string): Promise<Offer | null> {
   return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
+}
+
+/** US4.2: how many ready orders the courier can ask for. */
+export async function fetchWaiting(token: string): Promise<number> {
+  return (await request<{ count: number }>('/api/deliveries/waiting', { token })).count
 }
 
 export function acceptOffer(token: string, orderId: number): Promise<CourierOrder> {

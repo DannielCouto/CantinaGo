@@ -62,6 +62,41 @@ describe('FleetPanel (US7.3, US7.7, US7.8)', () => {
     expect(screen.queryByRole('button', { name: /Retirar/ })).not.toBeInTheDocument()
   })
 
+  it('shows where each bike is, with a link to the map', async () => {
+    mockApi({
+      ...base,
+      'GET /api/ebikes': () =>
+        Response.json([bike(), bike({ code: 'EB-31', latitude: null, longitude: null, lastTelemetryAt: null })]),
+    })
+
+    render(<FleetPanel token="t" canManage={false} />)
+
+    const row = await screen.findByRole('row', { name: /EB-01/ })
+    const link = within(row).getByRole('link', { name: 'Ver EB-01 no mapa' })
+    expect(link).toHaveTextContent('40.63300, -8.65900')
+    expect(link).toHaveAttribute('href', expect.stringContaining('mlat=40.633&mlon=-8.659'))
+    const unknown = screen.getByRole('row', { name: /EB-31/ })
+    expect(unknown).toHaveTextContent('sem posição')
+    expect(within(unknown).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('keeps the fleet up to date without reloading the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let latitude = 40.633
+      mockApi({ ...base, 'GET /api/ebikes': () => Response.json([bike({ latitude })]) })
+
+      render(<FleetPanel token="t" canManage={false} />)
+      expect(await screen.findByText(/40\.63300/)).toBeInTheDocument()
+      latitude = 40.64
+      await vi.advanceTimersByTimeAsync(5000)
+
+      expect(await screen.findByText(/40\.64000/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('filters by station', async () => {
     mockApi(base)
     const user = userEvent.setup()

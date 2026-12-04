@@ -32,6 +32,8 @@ public class DeliveryController {
     public record OfferDto(long orderId, String vendorName, String location, Instant deliverAt, BigDecimal fee,
             Instant expiresAt) {}
 
+    public record WaitingDto(int count) {}
+
     public record DeliverRequest(@NotBlank String code) {}
 
     /** BR17: the offer must be accepted before {@code expiresAt}. */
@@ -42,6 +44,12 @@ public class DeliveryController {
             return ResponseEntity.ok(new OfferDto(o.getId(), o.getVendorName(), o.getLocation().describe(),
                     o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt()));
         }).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /** US4.2: ready orders the courier can ask for. */
+    @GetMapping("/api/deliveries/waiting")
+    public WaitingDto waiting(@AuthenticationPrincipal Jwt jwt) {
+        return new WaitingDto(dispatch.waiting(courierId(jwt)));
     }
 
     @PostMapping("/api/deliveries/{orderId}/accept")

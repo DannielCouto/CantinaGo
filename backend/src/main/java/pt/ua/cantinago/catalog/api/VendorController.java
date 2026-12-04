@@ -2,7 +2,9 @@ package pt.ua.cantinago.catalog.api;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.catalog.CatalogService;
 
@@ -33,8 +36,9 @@ public class VendorController {
     }
 
     @GetMapping("/{id}/products")
-    public List<ProductDto> menu(@PathVariable long id) {
-        return catalog.menu(id).stream().map(ProductDto::from).toList();
+    public List<ProductDto> menu(@PathVariable long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return catalog.menu(id, date).stream().map(ProductDto::from).toList();
     }
 
     @GetMapping("/mine")

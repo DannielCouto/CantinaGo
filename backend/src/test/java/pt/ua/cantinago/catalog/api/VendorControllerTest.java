@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
@@ -72,12 +73,26 @@ class VendorControllerTest {
 
     @Test
     void menuShowsPricesAndAvailability() throws Exception {
-        when(catalog.menu(2L)).thenReturn(List.of(product(true)));
+        when(catalog.menu(2L, null)).thenReturn(List.of(product(true)));
 
         mvc.perform(get("/api/vendors/2/products"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].price").value(3.10))
                 .andExpect(jsonPath("$[0].available").value(false));
+    }
+
+    @Test
+    void menuOfAGivenDay() throws Exception {
+        when(catalog.menu(2L, LocalDate.of(2026, 11, 25))).thenReturn(List.of(product(false)));
+
+        mvc.perform(get("/api/vendors/2/products").param("date", "2026-11-25"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Peixe grelhado"));
+    }
+
+    @Test
+    void anInvalidDayIs400() throws Exception {
+        mvc.perform(get("/api/vendors/2/products").param("date", "amanha")).andExpect(status().isBadRequest());
     }
 
     /** US2.2 */

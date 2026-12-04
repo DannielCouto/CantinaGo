@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   changeLifecycle,
   fetchFleet,
@@ -15,6 +15,8 @@ interface Props {
   /** The operator registers bikes and changes their lifecycle; the manager only looks. */
   canManage: boolean
 }
+
+const REFRESH_MS = 5000
 
 const STATUS_LABEL: Record<EBikeStatus, string> = {
   AVAILABLE: 'Disponível',
@@ -36,6 +38,21 @@ function message(err: unknown) {
   return err instanceof Error ? err.message : 'Erro inesperado.'
 }
 
+function Position({ bike }: { bike: FleetEBike }) {
+  if (bike.latitude === null || bike.longitude === null) return <span className="muted">sem posição</span>
+  const { latitude: lat, longitude: lon } = bike
+  return (
+    <a
+      href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Ver ${bike.code} no mapa`}
+    >
+      {lat.toFixed(5)}, {lon.toFixed(5)}
+    </a>
+  )
+}
+
 /** US7.3: the fleet by state and station; US7.7/US7.8 actions for the operator. */
 export default function FleetPanel({ token, canManage }: Props) {
   const [bikes, setBikes] = useState<FleetEBike[] | null>(null)
@@ -45,21 +62,31 @@ export default function FleetPanel({ token, canManage }: Props) {
   const [type, setType] = useState<EBikeType>('NORMAL')
   const [stationId, setStationId] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Bumped on every local change to the fleet; a list asked for before it is stale.
+  const fleetVersion = useRef(0)
 
   useEffect(() => {
     let active = true
-    fetchFleet(token)
-      .then((list) => active && setBikes(list))
-      .catch((e) => active && setError(message(e)))
+    const load = () => {
+      const version = fleetVersion.current
+      return fetchFleet(token).then((list) => {
+        if (active && version === fleetVersion.current) setBikes(list)
+      })
+    }
+    load().catch((e) => active && setError(message(e)))
+    // US7.3: telemetry moves the bikes; follow it without reloading the page.
+    const timer = setInterval(() => load().catch(() => undefined), REFRESH_MS)
     fetchStations()
       .then((list) => active && setStations(list))
       .catch(() => undefined)
     return () => {
       active = false
+      clearInterval(timer)
     }
   }, [token])
 
   function upsert(b: FleetEBike) {
+    fleetVersion.current += 1
     setBikes((list) => {
       const rest = (list ?? []).filter((x) => x.code !== b.code)
       return [...rest, b].sort((x, y) => x.code.localeCompare(y.code))
@@ -160,6 +187,7 @@ export default function FleetPanel({ token, canManage }: Props) {
                 <th scope="col">Estado</th>
                 <th scope="col">Bateria</th>
                 <th scope="col">Estação</th>
+                <th scope="col">Posição</th>
                 {canManage && <th scope="col">Ações</th>}
               </tr>
             </thead>
@@ -176,6 +204,9 @@ export default function FleetPanel({ token, canManage }: Props) {
                   </td>
                   <td>{b.battery} %</td>
                   <td>{b.stationName ?? <span className="muted">em circulação</span>}</td>
+                  <td>
+                    <Position bike={b} />
+                  </td>
                   {canManage && (
                     <td className="row-actions">
                       {(b.status === 'AVAILABLE' || b.status === 'RESERVED') && (

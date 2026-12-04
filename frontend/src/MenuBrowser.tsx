@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { describeHours, fetchMenu, fetchVendors, type Product, type Vendor } from './api'
-import { euros } from './time'
+import { euros, nextWorkingDay } from './time'
 
 interface Props {
   /** Shown next to each available product (e.g. "add to cart"). */
@@ -15,6 +15,9 @@ function message(err: unknown) {
 export default function MenuBrowser({ actions }: Props = {}) {
   const [vendors, setVendors] = useState<Vendor[]>([])
   const [vendorId, setVendorId] = useState<number | null>(null)
+  const [next] = useState(() => nextWorkingDay(new Date()))
+  /** Empty for today. */
+  const [date, setDate] = useState('')
   const [menu, setMenu] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,13 +39,13 @@ export default function MenuBrowser({ actions }: Props = {}) {
   useEffect(() => {
     if (vendorId === null) return
     let active = true
-    fetchMenu(vendorId)
+    fetchMenu(vendorId, date || undefined)
       .then((list) => active && setMenu(list))
       .catch((e) => active && setError(message(e)))
     return () => {
       active = false
     }
-  }, [vendorId])
+  }, [vendorId, date])
 
   const vendor = vendors.find((v) => v.id === vendorId)
 
@@ -59,6 +62,13 @@ export default function MenuBrowser({ actions }: Props = {}) {
           ))}
         </select>
       </label>
+      <label className="station-filter">
+        Dia
+        <select value={date} onChange={(e) => setDate(e.target.value)}>
+          <option value="">Hoje</option>
+          <option value={next.date}>{next.label}</option>
+        </select>
+      </label>
       {vendor && (
         <p className="muted">
           <strong className={vendor.openNow ? 'ok' : 'late'}>{vendor.openNow ? 'Aberto agora' : 'Fechado agora'}</strong> ·
@@ -70,7 +80,8 @@ export default function MenuBrowser({ actions }: Props = {}) {
           {error}
         </p>
       )}
-      {menu && (
+      {menu?.length === 0 && <p className="empty">Sem ementa para este dia.</p>}
+      {menu && menu.length > 0 && (
         <ul className="menu" aria-label="Ementa">
           {menu.map((p) => (
             <li key={p.id} className={p.available ? 'dish' : 'dish sold-out'}>

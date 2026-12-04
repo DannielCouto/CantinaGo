@@ -65,6 +65,14 @@ public class DispatchSteps {
         post("/api/deliveries/{id}/accept", orders.get(name), null);
     }
 
+    @Entao("o estafeta {string} é avisado de {int} pedido(s) pronto(s)")
+    public void toldOfReadyOrders(String courier, int count) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> waiting = api.asCurrent(api.client().get().uri("/api/deliveries/waiting"))
+                .retrieve().body(Api.MAP);
+        assertThat(waiting).containsEntry("count", count);
+    }
+
     @Entao("o pedido {string} é-lhe atribuído")
     public void assigned(String name) {
         assertThat(api.lastStatus().value()).isEqualTo(200);
@@ -148,7 +156,8 @@ public class DispatchSteps {
                         "SELECT id FROM buildings WHERE name = 'Edifício 4 — DETI'", Long.class), "room", "4.2.15")
                 : addressAt(1.5);
         long vendor = jdbc.queryForObject("SELECT id FROM vendors WHERE name = 'Cantina do Crasto'", Long.class);
-        long product = jdbc.queryForObject("SELECT id FROM products WHERE vendor_id = ? ORDER BY id LIMIT 1", Long.class, vendor);
+        long product = jdbc.queryForObject("SELECT id FROM products p WHERE vendor_id = ? AND NOT EXISTS"
+                + " (SELECT 1 FROM product_days d WHERE d.product_id = p.id) ORDER BY id LIMIT 1", Long.class, vendor);
         Instant at = clock.instant().plus(Duration.ofMinutes(90));
         Map<String, Object> order = api.asCurrent(api.client().post().uri("/api/orders").body(Map.of(
                         "vendorId", vendor, "lines", List.of(Map.of("productId", product, "quantity", 1)),

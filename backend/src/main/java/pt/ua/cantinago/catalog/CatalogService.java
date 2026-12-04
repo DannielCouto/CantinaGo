@@ -1,9 +1,12 @@
 package pt.ua.cantinago.catalog;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.catalog.domain.Product;
@@ -41,11 +44,20 @@ public class CatalogService {
         return vendor.hours().isOpenAt(LocalDateTime.ofInstant(clock.instant(), LISBON));
     }
 
-    /** US2.1: the menu; sold-out products are listed as unavailable. */
+    /**
+     * US2.1: the menu of a day (today when null); sold-out products are listed as unavailable. Empty
+     * when the point of sale does not serve that day, or no longer does. Before it opens there is
+     * already a menu, since orders are placed ahead (BR15).
+     */
     @Transactional(readOnly = true)
-    public List<Product> menu(long vendorId) {
-        vendor(vendorId);
-        return products.findByVendorIdOrderByName(vendorId);
+    public List<Product> menu(long vendorId, LocalDate date) {
+        Vendor vendor = vendor(vendorId);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), LISBON);
+        LocalDate day = date == null ? now.toLocalDate() : date;
+        if (!vendor.hours().stillServesOn(day, now)) {
+            return List.of();
+        }
+        return products.findByVendorIdOrderByName(vendorId).stream().filter(p -> p.isServedOn(day)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +76,15 @@ public class CatalogService {
                 .orElseThrow(() -> new ProductNotFoundException(productId));
         p.setSoldOut(soldOut);
         return p;
+    }
+
+    /** US2.2: ids of the products of a point of sale that are sold out. */
+    @Transactional(readOnly = true)
+    public Set<Long> soldOutProducts(long vendorId) {
+        return products.findByVendorIdOrderByName(vendorId).stream()
+                .filter(Product::isSoldOut)
+                .map(Product::getId)
+                .collect(Collectors.toSet());
     }
 
     /** The points of sale where a staff member works. */

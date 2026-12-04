@@ -25,7 +25,7 @@ public class OrderSteps {
 
     static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
     private static final Map<String, String> CUSTOMERS = Map.of("Inês", "ines@ua.test", "Rui", "rui@ua.test");
-    private static final Map<String, DayOfWeek> DAYS = Map.of(
+    static final Map<String, DayOfWeek> DAYS = Map.of(
             "terça-feira", DayOfWeek.TUESDAY, "quarta-feira", DayOfWeek.WEDNESDAY, "quinta-feira", DayOfWeek.THURSDAY);
     private static final Map<String, String> STATUS = Map.of(
             "por pagar", "AWAITING_PAYMENT", "pago", "PAID", "pronto", "READY", "atribuído", "ASSIGNED",
@@ -108,6 +108,19 @@ public class OrderSteps {
     public void paidOrder(String name, String vendor, int hour, int minute) {
         api.login(CUSTOMERS.get(name));
         cart(vendor);
+        placeAndPay(name, hour, minute);
+    }
+
+    @Dado("que a cliente {string} pagou {string} da {string} para as {int}:{int}")
+    public void paidOrderOf(String name, String product, String vendor, int hour, int minute) {
+        api.login(CUSTOMERS.get(name));
+        vendorId = vendorId(vendor);
+        productId = jdbc.queryForObject("SELECT id FROM products WHERE vendor_id = ? AND name = ?", Long.class,
+                vendorId, product);
+        placeAndPay(name, hour, minute);
+    }
+
+    private void placeAndPay(String name, int hour, int minute) {
         place(campusRoom(), tuesday.atTime(hour, minute));
         assertThat(api.lastStatus().value()).isEqualTo(201);
         pays("MB WAY");
@@ -129,6 +142,21 @@ public class OrderSteps {
                 .containsExactly(orderOf.get(first), orderOf.get(second));
     }
 
+    @Entao("o pedido de {string} está assinalado com {string} esgotado")
+    public void flagged(String name, String product) {
+        assertThat(queued(name).get("soldOut")).isEqualTo(List.of(product));
+    }
+
+    @Entao("o pedido de {string} não está assinalado")
+    public void notFlagged(String name) {
+        assertThat(queued(name).get("soldOut")).isEqualTo(List.of());
+    }
+
+    private Map<String, Object> queued(String name) {
+        return queue.stream().filter(o -> orderOf.get(name).equals(((Number) o.get("id")).longValue()))
+                .findFirst().orElseThrow();
+    }
+
     @Entao("a fila está vazia")
     public void queueEmpty() {
         assertThat(queue).isEmpty();
@@ -139,6 +167,13 @@ public class OrderSteps {
         ResponseEntity<String> res = api.asCurrent(api.client().post()
                 .uri("/api/orders/{id}/ready", orderOf.get(name))).retrieve().toEntity(String.class);
         api.remember(res.getStatusCode(), null);
+    }
+
+    @Quando("{string} entra na aplicação e marca o pedido de {string} como pronto")
+    public void logsInAndMarksReady(String email, String name) {
+        api.login(email);
+        marksReady(name);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
     }
 
     @E("o pedido de {string} está pronto")
@@ -205,7 +240,9 @@ public class OrderSteps {
     private void cart(String vendor) {
         vendorId = vendorId(vendor);
         productId = jdbc.queryForObject(
-                "SELECT id FROM products WHERE vendor_id = ? AND NOT sold_out ORDER BY id LIMIT 1", Long.class, vendorId);
+                "SELECT id FROM products p WHERE vendor_id = ? AND NOT sold_out AND NOT EXISTS"
+                        + " (SELECT 1 FROM product_days d WHERE d.product_id = p.id) ORDER BY id LIMIT 1",
+                Long.class, vendorId);
     }
 
     private Map<String, Object> campusRoom() {
