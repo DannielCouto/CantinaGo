@@ -121,4 +121,27 @@ describe('Spaces (SCRUM-574)', () => {
     expect(courierTabs()).not.toBeInTheDocument()
     expect(bikes()).toBeInTheDocument()
   })
+
+  it('keeps a newly approved courier in the customer space and offers the courier one (SCRUM-30)', async () => {
+    logIn('Inês Carvalho', ['CUSTOMER'])
+    const approved = { id: 12, userId: 6, name: 'Inês Carvalho', email: 'someone@ua.test', studentNumber: '104512',
+      status: 'APPROVED', appliedAt: '2026-12-05T10:00:00Z', decidedAt: '2026-12-05T11:00:00Z', rejectionReason: null }
+    const refreshed = { token: 't2', user: { id: 6, name: 'Inês Carvalho', email: 'someone@ua.test', roles: ['CUSTOMER', 'COURIER'] } }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/courier-applications/mine') return Response.json(approved)
+        if (url === '/api/auth/refresh' && init?.method === 'POST') return Response.json(refreshed)
+        return ['/api/stations', '/api/vendors', '/api/buildings', '/api/orders'].includes(url)
+          ? Response.json([])
+          : new Response('not found', { status: 404 })
+      }),
+    )
+
+    render(<App />)
+
+    expect(await screen.findByRole('button', { name: 'Mudar de espaço' })).toBeInTheDocument()
+    expect(customerTabs()).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Quero ser estafeta' })).not.toBeInTheDocument()
+  })
 })

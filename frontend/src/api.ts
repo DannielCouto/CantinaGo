@@ -475,3 +475,48 @@ export function fetchEarnings(token: string): Promise<Earnings> {
 export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
   return request<QueuedOrder>(path`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
 }
+
+export type CourierApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+/** A student's application to be a courier (US1.2), decided by the service manager (US1.3). */
+export interface CourierApplication {
+  id: number
+  userId: number
+  name: string
+  email: string
+  studentNumber: string
+  status: CourierApplicationStatus
+  appliedAt: string
+  decidedAt: string | null
+  rejectionReason: string | null
+}
+
+/** 204 means the user never applied. */
+export async function fetchMyApplication(token: string): Promise<CourierApplication | null> {
+  return (await request<CourierApplication | undefined>('/api/courier-applications/mine', { token })) ?? null
+}
+
+export function applyAsCourier(token: string, studentNumber: string): Promise<CourierApplication> {
+  return request<CourierApplication>('/api/courier-applications', { method: 'POST', token, body: { studentNumber } })
+}
+
+export function fetchPendingApplications(token: string): Promise<CourierApplication[]> {
+  return request<CourierApplication[]>('/api/courier-applications?status=PENDING', { token })
+}
+
+export function approveApplication(token: string, id: number, safetyTrainingDone: boolean): Promise<CourierApplication> {
+  return request<CourierApplication>(path`/api/courier-applications/${id}/approve`, {
+    method: 'POST',
+    token,
+    body: { safetyTrainingDone },
+  })
+}
+
+export function rejectApplication(token: string, id: number, reason: string): Promise<CourierApplication> {
+  return request<CourierApplication>(path`/api/courier-applications/${id}/reject`, { method: 'POST', token, body: { reason } })
+}
+
+/** A new token with the user's current roles, e.g. once a courier application is approved. */
+export function refreshSession(token: string): Promise<Session> {
+  return request<Session>('/api/auth/refresh', { method: 'POST', token })
+}

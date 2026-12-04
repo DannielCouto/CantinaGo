@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { onSessionRefused, type Session } from './api'
+import { onSessionRefused, refreshSession, type Session } from './api'
+import CourierApplicationCard from './CourierApplicationCard'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -47,6 +48,15 @@ export default function App() {
     setSession(next)
     choose(null)
     setExpired(false)
+  }
+
+  // SCRUM-30: once approved, the roles in the token are stale; get a new one and stay where they are.
+  async function applicationApproved() {
+    if (!session) return
+    const next = await refreshSession(session.token)
+    choose('customer')
+    saveSession(next)
+    setSession(next)
   }
 
   // Without this, every list would just look empty once the session stops being valid.
@@ -103,7 +113,14 @@ export default function App() {
           </>
         )}
         {session && !space && <SpaceChooser name={session.user.name} spaces={spaces} onChoose={choose} />}
-        {session && space === 'customer' && <CustomerPanel token={session.token} />}
+        {session && space === 'customer' && (
+          <>
+            {!session.user.roles.includes('COURIER') && (
+              <CourierApplicationCard token={session.token} onApproved={() => void applicationApproved().catch(() => undefined)} />
+            )}
+            <CustomerPanel token={session.token} />
+          </>
+        )}
         {session && space === 'courier' && <CourierSpace token={session.token} />}
         {session && space === 'staff' && (
           <>
