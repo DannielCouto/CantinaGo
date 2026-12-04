@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { Session } from './api'
+import { useEffect, useState } from 'react'
+import { onSessionRefused, type Session } from './api'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -32,6 +32,7 @@ function ManagementSpace({ session }: { session: Session }) {
 export default function App() {
   const [session, setSession] = useState<Session | null>(loadSession)
   const [chosen, setChosen] = useState<string | null>(loadSpace)
+  const [expired, setExpired] = useState(false)
 
   const spaces = session ? spacesOf(session.user.roles) : []
   const space = spaces.length === 1 ? spaces[0] : spaces.find((s) => s === chosen)
@@ -45,7 +46,23 @@ export default function App() {
     saveSession(next)
     setSession(next)
     choose(null)
+    setExpired(false)
   }
+
+  // Without this, every list would just look empty once the session stops being valid.
+  const token = session?.token
+  useEffect(
+    () =>
+      onSessionRefused((refused) => {
+        if (refused !== token) return // a late answer to an earlier session
+        saveSession(null)
+        saveSpace(null)
+        setSession(null)
+        setChosen(null)
+        setExpired(true)
+      }),
+    [token],
+  )
 
   return (
     <div className="app" data-space={space}>
@@ -74,6 +91,11 @@ export default function App() {
           <>
             <section aria-label="Bem-vindo" className="welcome">
               <p className="lede">Refeições da UA entregues por estudantes, nas e-bikes da universidade</p>
+              {expired && (
+                <p role="alert" className="error">
+                  A tua sessão expirou. Entra outra vez.
+                </p>
+              )}
               <LoginForm onLogin={changeSession} />
             </section>
             <MenuBrowser />
