@@ -53,7 +53,7 @@ class CourierApplicationServiceTest {
 
     private CourierApplication pendingOfInes() {
         CourierApplication a = CourierApplication.withId(12L, 8L, "104512", T.minusSeconds(3600));
-        when(applications.findById(12L)).thenReturn(Optional.of(a));
+        when(applications.findLockedById(12L)).thenReturn(Optional.of(a));
         return a;
     }
 
@@ -155,7 +155,7 @@ class CourierApplicationServiceTest {
 
     @Test
     void unknownApplicationIsNotFound() {
-        when(applications.findById(99L)).thenReturn(Optional.empty());
+        when(applications.findLockedById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.approve(99L, MARTA, true))
                 .isInstanceOf(CourierApplicationNotFoundException.class);

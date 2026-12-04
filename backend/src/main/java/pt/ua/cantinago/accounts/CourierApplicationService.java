@@ -85,7 +85,7 @@ public class CourierApplicationService {
     }
 
     private CourierApplication pendingApplication(long id) {
-        CourierApplication application = applications.findById(id)
+        CourierApplication application = applications.findLockedById(id)
                 .orElseThrow(() -> new CourierApplicationNotFoundException(id));
         if (application.getStatus() != CourierApplicationStatus.PENDING) {
             throw new CourierApplicationConflictException(
