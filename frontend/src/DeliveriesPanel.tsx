@@ -4,6 +4,7 @@ import {
   deliverOrder,
   fetchCarrying,
   fetchEarnings,
+  fetchWaiting,
   refuseOffer,
   requestOffer,
   type CourierOrder,
@@ -33,6 +34,7 @@ export default function DeliveriesPanel({ token }: Props) {
   const [carrying, setCarrying] = useState<CourierOrder[]>([])
   const [earnings, setEarnings] = useState<Earnings | null>(null)
   const [codes, setCodes] = useState<Record<number, string>>({})
+  const [waiting, setWaiting] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -61,6 +63,21 @@ export default function DeliveriesPanel({ token }: Props) {
         .catch(() => undefined)
     }
     load()
+    const timer = setInterval(load, REFRESH_MS)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [token])
+
+  // US4.2: tell the courier when an order is ready.
+  useEffect(() => {
+    let active = true
+    const load = () =>
+      fetchWaiting(token)
+        .then((count) => active && setWaiting(count))
+        .catch(() => undefined)
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false
@@ -155,6 +172,12 @@ export default function DeliveriesPanel({ token }: Props) {
           </ul>
         </details>
       )}
+
+      <p aria-live="polite" className="ok">
+        {!offer &&
+          waiting > 0 &&
+          (waiting === 1 ? 'Há 1 pedido pronto para recolher.' : `Há ${waiting} pedidos prontos para recolher.`)}
+      </p>
 
       {!offer && (
         <button type="button" onClick={look}>

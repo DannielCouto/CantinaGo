@@ -70,6 +70,16 @@ class DeliveryControllerTest {
                 .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"));
     }
 
+    /** US4.2 */
+    @Test
+    void courierSeesHowManyOrdersAreWaiting() throws Exception {
+        when(dispatch.waiting(6L)).thenReturn(2);
+
+        mvc.perform(get("/api/deliveries/waiting").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(2));
+    }
+
     @Test
     void noOfferIs204() throws Exception {
         when(dispatch.offer(6L)).thenReturn(Optional.empty());
