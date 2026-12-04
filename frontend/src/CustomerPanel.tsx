@@ -14,7 +14,7 @@ import {
 } from './api'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
-import { dayHourMinute, euros } from './time'
+import { dayHourMinute, euros, suggestDelivery } from './time'
 
 interface Props {
   token: string
@@ -52,6 +52,8 @@ export default function CustomerPanel({ token }: Props) {
   const [address, setAddress] = useState('')
   const [lat, setLat] = useState('')
   const [lon, setLon] = useState('')
+  /** The day of the menu on screen, empty for today. */
+  const [day, setDay] = useState('')
   const [deliverAt, setDeliverAt] = useState('')
   const [orders, setOrders] = useState<Order[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -76,6 +78,7 @@ export default function CustomerPanel({ token }: Props) {
   }, [token])
 
   function add(p: Product, v: Vendor) {
+    if (cart.length === 0 || vendor?.id !== v.id) setDeliverAt(suggestDelivery(v.windows, day, new Date()))
     if (vendor && vendor.id !== v.id) {
       setCart([{ product: p, quantity: 1 }])
     } else {
@@ -87,6 +90,11 @@ export default function CustomerPanel({ token }: Props) {
       })
     }
     setVendor(v)
+  }
+
+  function changeDay(next: string) {
+    setDay(next)
+    if (vendor) setDeliverAt(suggestDelivery(vendor.windows, next, new Date()))
   }
 
   function changeQuantity(id: number, delta: number) {
@@ -153,6 +161,7 @@ export default function CustomerPanel({ token }: Props) {
   const shop = (
     <div className="shop">
       <MenuBrowser
+        onDateChange={changeDay}
         actions={(p, v) => (
           <button type="button" className="secondary small" onClick={() => add(p, v)} aria-label={`Adicionar ${p.name}`}>
             Adicionar
