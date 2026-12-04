@@ -144,4 +144,12 @@ describe('Spaces (SCRUM-574)', () => {
     expect(customerTabs()).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Quero ser estafeta' })).not.toBeInTheDocument()
   })
+
+  it('shows the service manager the courier applications to decide (SCRUM-30)', async () => {
+    logIn('Marta Ribeiro', ['MANAGER'])
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: 'Candidaturas a estafeta' })).toBeInTheDocument()
+  })
 })
