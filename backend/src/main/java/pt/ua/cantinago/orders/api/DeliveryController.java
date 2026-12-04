@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.accounts.AccountService;
+import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
 import pt.ua.cantinago.orders.domain.Order;
@@ -24,9 +26,11 @@ import pt.ua.cantinago.orders.domain.Order;
 public class DeliveryController {
 
     private final DispatchService dispatch;
+    private final AccountService accounts;
 
-    public DeliveryController(DispatchService dispatch) {
+    public DeliveryController(DispatchService dispatch, AccountService accounts) {
         this.dispatch = dispatch;
+        this.accounts = accounts;
     }
 
     public record OfferDto(long orderId, String vendorName, String location, Instant deliverAt, BigDecimal fee,
@@ -54,7 +58,7 @@ public class DeliveryController {
 
     @PostMapping("/api/deliveries/{orderId}/accept")
     public CourierOrderDto accept(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
-        return CourierOrderDto.from(dispatch.accept(courierId(jwt), orderId));
+        return toDto(dispatch.accept(courierId(jwt), orderId));
     }
 
     @PostMapping("/api/deliveries/{orderId}/refuse")
@@ -65,18 +69,23 @@ public class DeliveryController {
 
     @GetMapping("/api/deliveries")
     public List<CourierOrderDto> carrying(@AuthenticationPrincipal Jwt jwt) {
-        return dispatch.carrying(courierId(jwt)).stream().map(CourierOrderDto::from).toList();
+        return dispatch.carrying(courierId(jwt)).stream().map(this::toDto).toList();
     }
 
     @PostMapping("/api/deliveries/{orderId}/deliver")
     public CourierOrderDto deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
             @Valid @RequestBody DeliverRequest req) {
-        return CourierOrderDto.from(dispatch.deliver(courierId(jwt), orderId, req.code()));
+        return toDto(dispatch.deliver(courierId(jwt), orderId, req.code()));
     }
 
     @GetMapping("/api/earnings")
     public Earnings earnings(@AuthenticationPrincipal Jwt jwt) {
         return dispatch.earnings(courierId(jwt));
+    }
+
+    private CourierOrderDto toDto(Order o) {
+        String customer = accounts.findById(o.getCustomerId()).map(UserAccount::getName).orElse("");
+        return CourierOrderDto.from(o, customer);
     }
 
     private static long courierId(Jwt jwt) {

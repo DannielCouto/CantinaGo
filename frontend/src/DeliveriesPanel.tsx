@@ -174,6 +174,9 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
             <strong>#{o.id} · {o.vendorName}</strong>
             <span className="state">{o.status === 'ASSIGNED' ? 'Recolher no balcão' : 'A caminho do cliente'}</span>
           </div>
+          <p>
+            Cliente: <strong>{o.customerName}</strong>
+          </p>
           <p className="muted">
             {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
           </p>

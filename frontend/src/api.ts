@@ -411,6 +411,7 @@ export interface Offer {
 export interface CourierOrder {
   id: number
   vendorName: string
+  customerName: string
   status: OrderStatus
   lines: OrderLine[]
   location: string

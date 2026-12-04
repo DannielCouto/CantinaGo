@@ -1,10 +1,13 @@
 package pt.ua.cantinago.orders.api;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,7 +27,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import pt.ua.cantinago.ClockConfig;
+import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.SecurityConfig;
+import pt.ua.cantinago.accounts.domain.Role;
+import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.CannotTakeOrderException;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
@@ -46,6 +53,9 @@ class DeliveryControllerTest {
 
     @MockitoBean
     private OrderService orders;
+
+    @MockitoBean
+    private AccountService accounts;
 
     private static RequestPostProcessor tiago() {
         return jwt().jwt(j -> j.subject("6")).authorities(new SimpleGrantedAuthority("ROLE_COURIER"));
@@ -99,6 +109,41 @@ class DeliveryControllerTest {
                 .andExpect(jsonPath("$.status").value("ASSIGNED"))
                 .andExpect(jsonPath("$.pickupToken").value("pickup-token"))
                 .andExpect(jsonPath("$.deliveryCode").doesNotExist());
+    }
+
+    /** SCRUM-583 */
+    @Test
+    void acceptedOrdersCarryTheCustomerName() throws Exception {
+        Order o = order(OrderStatus.READY);
+        o.assign(6L, OrderFixtures.T);
+        customerOf(o, "Rui Matos");
+        when(dispatch.accept(6L, 101L)).thenReturn(o);
+        when(dispatch.carrying(6L)).thenReturn(List.of(o));
+
+        mvc.perform(post("/api/deliveries/101/accept").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerName").value("Rui Matos"));
+        mvc.perform(get("/api/deliveries").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerName").value("Rui Matos"));
+    }
+
+    /** SCRUM-583: the courier may still refuse, so the offer does not say whose order it is. */
+    @Test
+    void offerDoesNotCarryTheCustomerName() throws Exception {
+        Order o = order(OrderStatus.READY);
+        customerOf(o, "Rui Matos");
+        when(dispatch.offer(6L)).thenReturn(Optional.of(Proposal.of(101L, 6L, OrderFixtures.T, Duration.ofSeconds(60))));
+        when(dispatch.order(101L)).thenReturn(o);
+
+        mvc.perform(post("/api/deliveries/offer").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Rui Matos"))));
+    }
+
+    private void customerOf(Order o, String name) {
+        when(accounts.findById(o.getCustomerId())).thenReturn(Optional.of(
+                UserAccount.withId(o.getCustomerId(), name, "rui@ua.test", Set.of(Role.CUSTOMER))));
     }
 
     @Test
