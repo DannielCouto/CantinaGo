@@ -77,7 +77,7 @@ export default function DeliveriesPanel({ token }: Props) {
       fetchWaiting(token)
         .then((count) => active && setWaiting(count))
         .catch(() => undefined)
-    load()
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false
