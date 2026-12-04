@@ -44,9 +44,10 @@ docker compose up --build         # full stack at http://localhost:8000
   never edit an applied migration.
 - Every business rule (BRx) gets unit tests at its boundary values from the rules table.
   Calculation rules (BR5, BR9, BR13, BR15) are written test-first.
-- Gherkin features carry the Jira story key (e.g. `@SCRUM-7`) and scenarios the rule tag (`@BRx`);
-  once Xray has created a Test for a scenario, add its Test key tag too. Features are the source
-  of truth for acceptance; CI imports results into Xray (project `SCRUM`) on every push to `main`.
+- Gherkin features carry the Jira story key (e.g. `@SCRUM-7`) and scenarios the rule tag (`@BRx`).
+  **Every scenario must also carry its Xray Test key tag** (e.g. `@BR1 @SCRUM-66`); an untagged
+  scenario never gets a result in Xray. Features are the source of truth for acceptance; CI imports
+  results into Xray (project `SCRUM`) on every push to `main`. See [Xray](#xray).
 - Time-dependent logic uses the injected `java.time.Clock`, never `Instant.now()` directly.
 - Test data is synthetic. Never put real personal data, secrets or credentials in code, tests,
   config or prompts.
@@ -62,9 +63,20 @@ runs only on pushes to `main` and needs the repo secrets `XRAY_CLIENT_ID` and `X
 2. imports the Cucumber results, matched to Tests by the scenario's Test key tag;
 3. imports the JUnit results (unit and integration tests), creating Tests on first sight.
 
-For a new scenario: merge it, let the next `main` run create its Test (the key is in the job log
-and in Jira), then tag the scenario with that key (`@BR1 @SCRUM-66`). Until it is tagged, the
-results import cannot match it to its Test.
+**Every Gherkin scenario must carry its Xray Test key tag.** Without it the results import cannot
+match the scenario to its Test, which then stays NOTRUN / TO DO in Jira even though the scenario
+passes in CI.
+
+For a new scenario:
+
+1. Merge it; the next `main` run creates its Test (the key is in the job log and in Jira, linked to
+   the story with "is tested by").
+2. Straight away, open a follow-up PR into `dev` that tags the scenario with that key
+   (`@BR1 @SCRUM-66`), on the same line as its other tags.
+3. After that PR reaches `main`, check the story's Test Coverage panel in Jira: the Test shows PASS.
+
+Before merging `dev` into `main`, check that no scenario lacks a Test key, except the new ones
+from step 1. Unit and integration tests (JUnit) are matched by name and need no tags.
 
 The story tagged on a feature must be a coverable work type in Xray (Settings → Test Coverage:
 currently Épico, História, Tarefa); otherwise the import fails with "is not a coverable issue".
@@ -73,7 +85,8 @@ currently Épico, História, Tarefa); otherwise the import fails with "is not a 
 
 Acceptance criteria met and Gherkin green; unit tests for new logic; integration tests for
 adapters/persistence; CI and quality gate green; PR approved by another team member with AI
-review findings answered; tests linked in Xray; merged and deployed; PO accepted in Jira.
+review findings answered; tests linked in Xray (every scenario tagged with its Test key and
+showing PASS); merged and deployed; PO accepted in Jira.
 
 ## Agents must not
 
