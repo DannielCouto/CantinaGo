@@ -706,6 +706,14 @@ button.small {
   font-variant-numeric: tabular-nums;
 }
 
+.qr-reader {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin-top: 0.75rem;
+  border-radius: 8px;
+}
+
 .qr {
   margin: 0.5rem 0;
   display: flex;

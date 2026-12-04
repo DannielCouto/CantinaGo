@@ -4,6 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import MenuBrowser from './MenuBrowser'
 import StaffPanel from './StaffPanel'
 
+// The camera itself is covered by QrReader.test.tsx.
+vi.mock('./QrReader', () => ({
+  default: ({ onRead }: { onRead: (text: string) => void }) => (
+    <button type="button" onClick={() => onRead('pickup-token-abc')}>
+      câmara
+    </button>
+  ),
+}))
+
 const vendors = [
   { id: 2, name: 'Cantina do Crasto', openNow: true, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }, { opensAt: '19:00:00', closesAt: '21:00:00' }] },
   { id: 4, name: 'Bar da Biblioteca', openNow: false, windows: [{ opensAt: '11:30:00', closesAt: '14:30:00' }] },
@@ -150,18 +159,19 @@ describe('StaffPanel sold-out orders (US2.2)', () => {
 })
 
 describe('StaffPanel pickup (US4.3)', () => {
+  const assigned = {
+    id: 101,
+    status: 'ASSIGNED',
+    lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
+    location: 'Edifício 4 — DETI, 4.2.15',
+    deliverAt: '2026-11-24T13:05:00Z',
+    createdAt: '2026-11-24T10:50:00Z',
+    readyAt: '2026-11-24T12:50:00Z',
+    courierId: 6,
+    soldOut: [],
+  }
+
   it('reads the courier QR to hand over the bag', async () => {
-    const assigned = {
-      id: 101,
-      status: 'ASSIGNED',
-      lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
-      location: 'Edifício 4 — DETI, 4.2.15',
-      deliverAt: '2026-11-24T13:05:00Z',
-      createdAt: '2026-11-24T10:50:00Z',
-      readyAt: '2026-11-24T12:50:00Z',
-      courierId: 6,
-      soldOut: [],
-    }
     const fetchMock = mockApi({
       'GET /api/vendors/mine': () => Response.json([vendors[0]]),
       'GET /api/vendors/2/products': () => Response.json(products),
@@ -181,5 +191,22 @@ describe('StaffPanel pickup (US4.3)', () => {
     })
     expect(JSON.parse(String(post[1]!.body))).toEqual({ token: 'pickup-token-abc' })
   })
-})
 
+  it('hands over the bag as soon as the camera reads the QR', async () => {
+    const fetchMock = mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () => Response.json([assigned]),
+      'POST /api/orders/101/pickup': () => Response.json({ ...assigned, status: 'PICKED_UP' }),
+    })
+    const user = userEvent.setup()
+
+    render(<StaffPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Ler com a câmara o QR de #101' }))
+    await user.click(await screen.findByRole('button', { name: 'câmara' }))
+
+    await vi.waitFor(() => expect(screen.queryByText(/#101/)).not.toBeInTheDocument())
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/orders/101/pickup')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ token: 'pickup-token-abc' })
+  })
+})

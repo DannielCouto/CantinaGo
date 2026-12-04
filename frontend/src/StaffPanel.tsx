@@ -10,6 +10,7 @@ import {
   type QueuedOrder,
   type Vendor,
 } from './api'
+import QrReader from './QrReader'
 import { dayHourMinute, euros } from './time'
 
 const REFRESH_MS = 5000
@@ -30,6 +31,8 @@ export default function StaffPanel({ token }: Props) {
   const [menu, setMenu] = useState<Product[]>([])
   const [queue, setQueue] = useState<QueuedOrder[]>([])
   const [qr, setQr] = useState<Record<number, string>>({})
+  /** The order whose QR the camera is reading. */
+  const [scanning, setScanning] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -73,10 +76,11 @@ export default function StaffPanel({ token }: Props) {
     }
   }
 
-  async function handOver(o: QueuedOrder) {
+  async function handOver(o: QueuedOrder, pickupToken: string) {
     setError(null)
+    setScanning(null)
     try {
-      const saved = await pickUpOrder(token, o.id, (qr[o.id] ?? '').trim())
+      const saved = await pickUpOrder(token, o.id, pickupToken.trim())
       setQueue((list) => list.filter((x) => x.id !== saved.id))
     } catch (err) {
       setError(message(err))
@@ -127,7 +131,7 @@ export default function StaffPanel({ token }: Props) {
                 className="close-form"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  handOver(o)
+                  handOver(o, qr[o.id] ?? '')
                 }}
               >
                 <input
@@ -140,8 +144,17 @@ export default function StaffPanel({ token }: Props) {
                 <button type="submit" aria-label={`Entregar #${o.id} ao estafeta`}>
                   Entregar ao estafeta
                 </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setScanning(scanning === o.id ? null : o.id)}
+                  aria-label={scanning === o.id ? `Fechar a câmara de #${o.id}` : `Ler com a câmara o QR de #${o.id}`}
+                >
+                  {scanning === o.id ? 'Fechar câmara' : 'Ler com a câmara'}
+                </button>
               </form>
             )}
+            {o.status === 'ASSIGNED' && scanning === o.id && <QrReader onRead={(text) => handOver(o, text)} />}
           </li>
         ))}
       </ul>
