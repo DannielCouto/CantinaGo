@@ -52,6 +52,9 @@ public class SecurityConfig {
         };
         AccessDeniedHandler forbidden = (req, res, ex) ->
                 writeProblem(res, HttpStatus.FORBIDDEN, "Your role cannot access this resource");
+        // CSRF needs a credential the browser sends by itself (a cookie). This API is stateless and
+        // reads the JWT only from the Authorization header, so CSRF does not apply. Re-enable it if
+        // authentication ever moves to cookies.
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
