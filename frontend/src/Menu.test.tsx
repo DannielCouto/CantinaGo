@@ -69,6 +69,40 @@ describe('MenuBrowser (US2.1)', () => {
   })
 })
 
+describe('MenuBrowser by day (US2.1)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  // 2026-11-27 is a Friday: the next working day is Monday, 30.
+  it('shows the menu of today and of the next working day', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 10, 27, 10, 0) })
+    mockApi({
+      'GET /api/vendors': () => Response.json(vendors),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/products?date=2026-11-30': () =>
+        Response.json([{ ...products[0], id: 22, name: 'Frango assado' }]),
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    render(<MenuBrowser />)
+    expect(await screen.findByText('Francesinha')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Dia'), '2026-11-30')
+
+    expect(await screen.findByText('Frango assado')).toBeInTheDocument()
+    expect(screen.queryByText('Francesinha')).not.toBeInTheDocument()
+  })
+
+  it('says when there is no menu for the day', async () => {
+    mockApi({
+      'GET /api/vendors': () => Response.json(vendors),
+      'GET /api/vendors/2/products': () => Response.json([]),
+    })
+
+    render(<MenuBrowser />)
+
+    expect(await screen.findByText('Sem ementa para este dia.')).toBeInTheDocument()
+  })
+})
+
 describe('StaffPanel (US2.2)', () => {
   it('marks a dish as sold out', async () => {
     const fetchMock = mockApi({

@@ -1,6 +1,7 @@
 package pt.ua.cantinago.catalog.domain;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,10 +13,16 @@ public record ServiceHours(List<ServiceWindow> windows) {
     }
 
     public boolean isOpenAt(LocalDateTime at) {
-        DayOfWeek day = at.getDayOfWeek();
-        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) {
-            return false;
-        }
-        return windows.stream().anyMatch(w -> w.contains(at.toLocalTime()));
+        return isServiceDay(at.toLocalDate()) && windows.stream().anyMatch(w -> w.contains(at.toLocalTime()));
+    }
+
+    /** Whether, at {@code now}, there is still service to come (or going on) on that day. */
+    public boolean stillServesOn(LocalDate date, LocalDateTime now) {
+        return isServiceDay(date) && windows.stream().anyMatch(w -> !date.atTime(w.closesAt()).isBefore(now));
+    }
+
+    private static boolean isServiceDay(LocalDate date) {
+        DayOfWeek day = date.getDayOfWeek();
+        return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY;
     }
 }

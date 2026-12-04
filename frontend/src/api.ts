@@ -272,8 +272,9 @@ export function fetchVendors(): Promise<Vendor[]> {
   return request<Vendor[]>('/api/vendors')
 }
 
-export function fetchMenu(vendorId: number): Promise<Product[]> {
-  return request<Product[]>(`/api/vendors/${vendorId}/products`)
+/** The menu of a day ("2026-11-30"), or today's. */
+export function fetchMenu(vendorId: number, date?: string): Promise<Product[]> {
+  return request<Product[]>(`/api/vendors/${vendorId}/products${date ? `?date=${date}` : ''}`)
 }
 
 export function fetchMyVendors(token: string): Promise<Vendor[]> {

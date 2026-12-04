@@ -3,6 +3,7 @@ package pt.ua.cantinago.orders;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
@@ -70,7 +71,7 @@ public class OrderService {
             throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
         }
         DeliveryLocation location = locate(where, r);
-        List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l)).toList();
+        List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l, at.toLocalDate())).toList();
         return orders.save(new Order(customerId, vendorId, vendor.getName(), orderLines, location, deliverAt,
                 clock.instant(), DeliveryFee.of(location, r), deliveryCode(), pickupToken()));
     }
@@ -181,13 +182,16 @@ public class OrderService {
         return DeliveryLocation.address(where.address(), where.latitude(), where.longitude());
     }
 
-    private OrderLine line(long vendorId, LineRequest l) {
+    private OrderLine line(long vendorId, LineRequest l, LocalDate day) {
         if (l.quantity() < 1) {
             throw new OrderRejectedException("Quantities must be at least 1");
         }
         Product p = catalog.product(l.productId());
         if (p.getVendorId() != vendorId) {
             throw new OrderRejectedException(p.getName() + " is not sold at this point of sale");
+        }
+        if (!p.isServedOn(day)) {
+            throw new OrderRejectedException(p.getName() + " is not on the menu of " + day);
         }
         if (p.isSoldOut()) {
             throw new OrderRejectedException(p.getName() + " is sold out");

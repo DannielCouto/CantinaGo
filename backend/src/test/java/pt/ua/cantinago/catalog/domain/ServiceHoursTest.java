@@ -2,6 +2,7 @@ package pt.ua.cantinago.catalog.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -33,6 +34,22 @@ class ServiceHoursTest {
     })
     void br16OpenOnWeekdaysWithinAWindow(LocalDateTime at, boolean open) {
         assertThat(CANTEEN.isOpenAt(at)).isEqualTo(open);
+    }
+
+    /** US2.1: there is a menu while the point of sale still serves that day. */
+    @ParameterizedTest(name = "at {0}, for {1} -> {2}")
+    @CsvSource({
+        "2026-11-24T08:00, 2026-11-24, true",
+        "2026-11-24T16:00, 2026-11-24, true",
+        "2026-11-24T21:00, 2026-11-24, true",
+        "2026-11-24T21:01, 2026-11-24, false",
+        "2026-11-24T21:01, 2026-11-25, true",
+        "2026-11-24T08:00, 2026-11-23, false",
+        "2026-11-24T08:00, 2026-11-28, false",
+        "2026-11-24T08:00, 2026-11-29, false"
+    })
+    void stillServesOnADay(LocalDateTime now, LocalDate date, boolean serves) {
+        assertThat(CANTEEN.stillServesOn(date, now)).isEqualTo(serves);
     }
 
     @Test

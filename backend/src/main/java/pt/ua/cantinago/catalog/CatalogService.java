@@ -1,6 +1,7 @@
 package pt.ua.cantinago.catalog;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -43,11 +44,20 @@ public class CatalogService {
         return vendor.hours().isOpenAt(LocalDateTime.ofInstant(clock.instant(), LISBON));
     }
 
-    /** US2.1: the menu; sold-out products are listed as unavailable. */
+    /**
+     * US2.1: the menu of a day (today when null); sold-out products are listed as unavailable. Empty
+     * when the point of sale does not serve that day, or no longer does. Before it opens there is
+     * already a menu, since orders are placed ahead (BR15).
+     */
     @Transactional(readOnly = true)
-    public List<Product> menu(long vendorId) {
-        vendor(vendorId);
-        return products.findByVendorIdOrderByName(vendorId);
+    public List<Product> menu(long vendorId, LocalDate date) {
+        Vendor vendor = vendor(vendorId);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), LISBON);
+        LocalDate day = date == null ? now.toLocalDate() : date;
+        if (!vendor.hours().stillServesOn(day, now)) {
+            return List.of();
+        }
+        return products.findByVendorIdOrderByName(vendorId).stream().filter(p -> p.isServedOn(day)).toList();
     }
 
     @Transactional(readOnly = true)
