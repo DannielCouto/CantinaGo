@@ -15,12 +15,8 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # full history for SonarQube blame
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -28,10 +24,6 @@ jobs:
           cache: maven
       - name: Build and test (Surefire + Failsafe/Testcontainers + Cucumber)
         run: mvn -B verify
-      - name: SonarQube Cloud analysis
-        if: env.SONAR_TOKEN != ''
-        # qualitygate.wait fails this job when the quality gate fails (Quality Manual 3.3).
-        run: mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=cantinago-backend -Dsonar.qualitygate.wait=true
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -49,12 +41,8 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # full history for SonarQube blame
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -64,11 +52,60 @@ jobs:
       - run: npm run lint
       - run: npm run coverage
       - run: npm run build
-      - name: SonarQube Cloud analysis
+      - name: Upload coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/lcov.info
+
+  sonar:
+    name: SonarQube Cloud analysis (backend + frontend)
+    # One SonarQube Cloud project for the whole monorepo (sonar-project.properties at the root).
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Skip when the SonarQube token is not available
+        if: env.SONAR_TOKEN == ''
+        run: echo "SONAR_TOKEN not set (e.g. Dependabot PRs); skipping the analysis."
+      - uses: actions/checkout@v7
         if: env.SONAR_TOKEN != ''
+        with:
+          fetch-depth: 0 # full history for SonarQube blame
+      - uses: actions/setup-java@v6
+        if: env.SONAR_TOKEN != ''
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile the backend and list its libraries for the Java analysis
+        if: env.SONAR_TOKEN != ''
+        working-directory: backend
+        run: |
+          mvn -B -q test-compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+          echo "JAVA_LIBRARIES=$(tr ':' ',' < target/classpath.txt)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: backend-test-reports
+          path: backend/target # brings site/jacoco-merged/jacoco.xml
+      - uses: actions/download-artifact@v8
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+      - name: Make the frontend coverage paths relative to the repository root
+        if: env.SONAR_TOKEN != ''
+        run: sed -i 's#^SF:src/#SF:frontend/src/#' frontend/coverage/lcov.info
+      - name: Analyse and wait for the quality gate
+        if: env.SONAR_TOKEN != ''
+        # sonar.qualitygate.wait fails this job when the quality gate fails (Quality Manual 3.3).
         uses: SonarSource/sonarqube-scan-action@v8
         with:
-          projectBaseDir: frontend # settings in frontend/sonar-project.properties
+          args: >
+            -Dsonar.java.libraries=${{ env.JAVA_LIBRARIES }}
+            -Dsonar.java.test.libraries=${{ env.JAVA_LIBRARIES }}
 
   images:
     name: Container image scan (Trivy)
