@@ -14,6 +14,7 @@ const offer = {
 const assigned = {
   id: 101,
   vendorName: 'Cantina do Crasto',
+  customerName: 'Rui Matos',
   status: 'ASSIGNED',
   lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
   location: 'Edifício 4 — DETI, 4.2.15',
@@ -125,6 +126,14 @@ describe('DeliveriesPanel (US6.1, US3.7)', () => {
     await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unlock an e-bike before taking orders')
+  })
+
+  it.each(['ASSIGNED', 'PICKED_UP'])('shows who ordered while the order is %s (SCRUM-583)', async (status) => {
+    mockApi({ ...base, 'GET /api/deliveries': () => Response.json([{ ...assigned, status }]) })
+
+    render(<DeliveriesPanel token="t" />)
+
+    expect(await screen.findByRole('region', { name: 'Entrega 101' })).toHaveTextContent('Cliente: Rui Matos')
   })
 
   it('confirms a delivery with the customer code', async () => {
