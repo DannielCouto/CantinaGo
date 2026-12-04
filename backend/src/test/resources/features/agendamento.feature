@@ -7,7 +7,7 @@ Funcionalidade: Agendar a hora de entrega
     E a "Cantina do Crasto" serve das 11:30 às 14:30
     E que a cliente "Inês" entrou na aplicação
 
-  @BR15 @BR16
+  @BR15 @BR16 @SCRUM-117
   Esquema do Cenário: Validar a hora de entrega
     Quando a cliente "Inês" pede entrega para <quando>
     Então o pedido é <resultado>

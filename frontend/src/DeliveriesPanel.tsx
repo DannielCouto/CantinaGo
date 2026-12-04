@@ -186,7 +186,7 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
               className="close-form"
               onSubmit={(e) => {
                 e.preventDefault()
-                deliver(o)
+                void deliver(o)
               }}
             >
               <input

@@ -148,7 +148,7 @@ export default function CourierPanel({ token }: Props) {
             className="return"
             onSubmit={(e) => {
               e.preventDefault()
-              giveBack(rental.id)
+              void giveBack(rental.id)
             }}
           >
             <label>
@@ -174,7 +174,7 @@ export default function CourierPanel({ token }: Props) {
             className="fault"
             onSubmit={(e) => {
               e.preventDefault()
-              report(rental)
+              void report(rental)
             }}
           >
             <label>

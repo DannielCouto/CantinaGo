@@ -6,7 +6,7 @@ Funcionalidade: Criar pedido com local de entrega e pagar
     Dado que são 11:00 de terça-feira
     E que a cliente "Inês" entrou na aplicação
 
-  @BR10
+  @BR10 @SCRUM-109
   Esquema do Cenário: Validar a zona de serviço
     Dado que a cliente "Inês" tem no carrinho um prato da "Cantina de Santiago"
     Quando indica uma morada a <distancia> km do campus
@@ -17,7 +17,7 @@ Funcionalidade: Criar pedido com local de entrega e pagar
       | 2.0       | aceite    |
       | 2.1       | recusado  |
 
-  @BR13
+  @BR13 @SCRUM-110
   Esquema do Cenário: A taxa de entrega depende da zona
     Dado que a cliente "Inês" tem no carrinho um prato da "Cantina do Crasto"
     Quando indica <local>
@@ -28,11 +28,13 @@ Funcionalidade: Criar pedido com local de entrega e pagar
       | a sala "4.2.15" do "Edifício 4 — DETI"  | 1.50 |
       | uma morada a 1.5 km do campus           | 2.50 |
 
+  @SCRUM-107
   Cenário: Pagamento aceite no sandbox
     Dado que a cliente "Inês" tem um pedido por pagar
     Quando paga com "MB WAY"
     Então o pedido fica "pago"
 
+  @SCRUM-108
   Cenário: Pagamento recusado no sandbox
     Dado que a cliente "Inês" tem um pedido por pagar
     E que o gateway de pagamento recusa as cobranças

@@ -41,6 +41,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Builds an API URL whose interpolated values each stay one URL component: they are
+ * percent-encoded, so a value holding "/", "?" or "#" cannot reach another endpoint.
+ * A value that is "." or "..", which URL parsing resolves as a path step, is refused.
+ */
+export function path(strings: TemplateStringsArray, ...values: (string | number)[]): string {
+  return strings.reduce((url, part, i) => {
+    if (i === 0) return part
+    const value = String(values[i - 1])
+    if (value === '.' || value === '..') throw new Error(`Invalid URL component "${value}"`)
+    return url + encodeURIComponent(value) + part
+  }, '')
+}
+
 interface RequestOptions {
   method?: string
   token?: string
@@ -93,8 +107,8 @@ export function fetchStations(): Promise<Station[]> {
 }
 
 export function fetchReservableEBikes(stationId: number, type?: EBikeType): Promise<EBike[]> {
-  const query = type ? `?type=${type}` : ''
-  return getJson<EBike[]>(`/api/stations/${stationId}/ebikes${query}`)
+  const query = type ? path`?type=${type}` : ''
+  return getJson<EBike[]>(path`/api/stations/${stationId}/ebikes` + query)
 }
 
 export interface UsageRules {
@@ -116,7 +130,7 @@ export function updateRules(token: string, rules: UsageRules): Promise<UsageRule
 }
 
 export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
-  return request<Station>(`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
+  return request<Station>(path`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
 }
 
 export interface Reservation {
@@ -158,7 +172,7 @@ export function reserveEBike(token: string, ebikeCode: string): Promise<Reservat
 }
 
 export function cancelReservation(token: string, id: number): Promise<void> {
-  return request<void>(`/api/reservations/${id}`, { method: 'DELETE', token })
+  return request<void>(path`/api/reservations/${id}`, { method: 'DELETE', token })
 }
 
 export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
@@ -167,7 +181,7 @@ export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
 
 /** US7.5: ends the use at a station; 409 when the station is full (BR3). */
 export function returnEBike(token: string, rentalId: number, endStationId: number): Promise<Rental> {
-  return request<Rental>(`/api/rentals/${rentalId}`, { method: 'PATCH', token, body: { endStationId } })
+  return request<Rental>(path`/api/rentals/${rentalId}`, { method: 'PATCH', token, body: { endStationId } })
 }
 
 export type Severity = 'NORMAL' | 'CRITICAL'
@@ -207,7 +221,7 @@ export function openTicket(token: string, ebikeCode: string, severity: Severity,
 }
 
 export function assignTicket(token: string, id: number, technicianId: number): Promise<Ticket> {
-  return request<Ticket>(`/api/tickets/${id}/technician`, { method: 'PUT', token, body: { technicianId } })
+  return request<Ticket>(path`/api/tickets/${id}/technician`, { method: 'PUT', token, body: { technicianId } })
 }
 
 export function fetchMyTickets(token: string): Promise<Ticket[]> {
@@ -215,13 +229,13 @@ export function fetchMyTickets(token: string): Promise<Ticket[]> {
 }
 
 export function closeTicket(token: string, id: number, intervention: string): Promise<Ticket> {
-  return request<Ticket>(`/api/tickets/${id}/close`, { method: 'POST', token, body: { intervention } })
+  return request<Ticket>(path`/api/tickets/${id}/close`, { method: 'POST', token, body: { intervention } })
 }
 
 /** US7.2: stationId is where the bike was left; not needed in the first 5 minutes. */
 export function reportFault(token: string, rentalId: number, description: string, stationId?: number): Promise<Rental> {
   const body = stationId ? { description, stationId } : { description }
-  return request<Rental>(`/api/rentals/${rentalId}/fault`, { method: 'POST', token, body })
+  return request<Rental>(path`/api/rentals/${rentalId}/fault`, { method: 'POST', token, body })
 }
 
 export type EBikeStatus = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED'
@@ -254,7 +268,7 @@ export function changeLifecycle(
   code: string,
   action: 'deactivate' | 'activate' | 'retire',
 ): Promise<FleetEBike> {
-  return request<FleetEBike>(`/api/ebikes/${code}/${action}`, { method: 'POST', token })
+  return request<FleetEBike>(path`/api/ebikes/${code}/${action}`, { method: 'POST', token })
 }
 
 export interface ServiceWindow {
@@ -286,9 +300,8 @@ export function fetchVendors(): Promise<Vendor[]> {
 
 /** The menu of a day ("2026-11-30"), or today's. */
 export function fetchMenu(vendorId: number, date?: string): Promise<Product[]> {
-  const query = date ? `?date=${encodeURIComponent(date)}` : ''
-  // The id comes from a response: as a number it cannot change the path.
-  return request<Product[]>(`/api/vendors/${Number(vendorId)}/products${query}`)
+  const query = date ? path`?date=${date}` : ''
+  return request<Product[]>(path`/api/vendors/${vendorId}/products` + query)
 }
 
 export function fetchMyVendors(token: string): Promise<Vendor[]> {
@@ -296,7 +309,7 @@ export function fetchMyVendors(token: string): Promise<Vendor[]> {
 }
 
 export function setSoldOut(token: string, vendorId: number, productId: number, soldOut: boolean): Promise<Product> {
-  return request<Product>(`/api/vendors/${vendorId}/products/${productId}/sold-out`, {
+  return request<Product>(path`/api/vendors/${vendorId}/products/${productId}/sold-out`, {
     method: 'PUT',
     token,
     body: { soldOut },
@@ -367,7 +380,7 @@ export function placeOrder(
 }
 
 export function payOrder(token: string, id: number, method: 'MBWAY' | 'CARD'): Promise<Order> {
-  return request<Order>(`/api/orders/${id}/payment`, { method: 'POST', token, body: { method } })
+  return request<Order>(path`/api/orders/${id}/payment`, { method: 'POST', token, body: { method } })
 }
 
 /** What the point of sale sees of an order (US4.1): no delivery code. */
@@ -385,15 +398,15 @@ export interface QueuedOrder {
 }
 
 export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {
-  return request<QueuedOrder[]>(`/api/vendors/${vendorId}/orders`, { token })
+  return request<QueuedOrder[]>(path`/api/vendors/${vendorId}/orders`, { token })
 }
 
 export function markReady(token: string, orderId: number): Promise<QueuedOrder> {
-  return request<QueuedOrder>(`/api/orders/${orderId}/ready`, { method: 'POST', token })
+  return request<QueuedOrder>(path`/api/orders/${orderId}/ready`, { method: 'POST', token })
 }
 
 export function cancelOrder(token: string, orderId: number): Promise<Order> {
-  return request<Order>(`/api/orders/${orderId}/cancel`, { method: 'POST', token })
+  return request<Order>(path`/api/orders/${orderId}/cancel`, { method: 'POST', token })
 }
 
 export interface Offer {
@@ -440,11 +453,11 @@ export async function fetchWaiting(token: string): Promise<number> {
 }
 
 export function acceptOffer(token: string, orderId: number): Promise<CourierOrder> {
-  return request<CourierOrder>(`/api/deliveries/${orderId}/accept`, { method: 'POST', token })
+  return request<CourierOrder>(path`/api/deliveries/${orderId}/accept`, { method: 'POST', token })
 }
 
 export function refuseOffer(token: string, orderId: number): Promise<void> {
-  return request<void>(`/api/deliveries/${orderId}/refuse`, { method: 'POST', token })
+  return request<void>(path`/api/deliveries/${orderId}/refuse`, { method: 'POST', token })
 }
 
 export function fetchCarrying(token: string): Promise<CourierOrder[]> {
@@ -452,7 +465,7 @@ export function fetchCarrying(token: string): Promise<CourierOrder[]> {
 }
 
 export function deliverOrder(token: string, orderId: number, code: string): Promise<CourierOrder> {
-  return request<CourierOrder>(`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
+  return request<CourierOrder>(path`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
 }
 
 export function fetchEarnings(token: string): Promise<Earnings> {
@@ -460,5 +473,5 @@ export function fetchEarnings(token: string): Promise<Earnings> {
 }
 
 export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
-  return request<QueuedOrder>(`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
+  return request<QueuedOrder>(path`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
 }
