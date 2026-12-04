@@ -18,9 +18,11 @@ Funcionalidade: Registo e ciclo de vida da frota
 
   Cenário: Desativar e voltar a ativar uma e-bike
     Quando desativa a e-bike "EB-07"
-    Então a e-bike "EB-07" fica "manutenção"
+    Então a resposta mostra a e-bike "EB-07" em "manutenção" na sua estação
+    E a e-bike "EB-07" fica "manutenção"
     Quando ativa a e-bike "EB-07"
-    Então a e-bike "EB-07" fica "disponível"
+    Então a resposta mostra a e-bike "EB-07" em "disponível" na sua estação
+    E a e-bike "EB-07" fica "disponível"
 
   Cenário: Não é possível retirar uma e-bike em uso
     Dado que o estafeta "Tiago" tem a e-bike "EB-07" em uso
@@ -33,5 +35,6 @@ Funcionalidade: Registo e ciclo de vida da frota
     Dado que o estafeta "Tiago" reservou a e-bike "EB-07"
     E que "sofia@ua.test" entrou na aplicação
     Quando retira a e-bike "EB-07"
-    Então a e-bike "EB-07" fica "retirada"
+    Então o pedido é aceite com o estado 200
+    E a e-bike "EB-07" fica "retirada"
     E a reserva é cancelada pela manutenção

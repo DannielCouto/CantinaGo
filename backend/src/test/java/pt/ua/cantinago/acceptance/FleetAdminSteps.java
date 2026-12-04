@@ -79,12 +79,28 @@ public class FleetAdminSteps {
         assertThat(t.get("overdue")).isEqualTo(true);
     }
 
+    @Entao("a resposta mostra a e-bike {string} em {string} na sua estação")
+    public void responseShowsBike(String code, String status) {
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+        String station = jdbc.queryForObject(
+                "SELECT s.name FROM ebikes b JOIN stations s ON s.id = b.station_id WHERE b.code = ?", String.class, code);
+        assertThat(api.lastBody())
+                .containsEntry("code", code)
+                .containsEntry("status", FleetSteps.STATUS.get(status).name())
+                .containsEntry("stationName", station);
+    }
+
+    @Entao("o pedido é aceite com o estado {int}")
+    public void acceptedWith(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
     private void post(String uri, Object body) {
         var spec = api.client().post().uri(uri);
         if (body != null) {
             spec.body(body);
         }
-        ResponseEntity<String> res = api.asCurrent(spec).retrieve().toEntity(String.class);
-        api.remember(res.getStatusCode(), null);
+        ResponseEntity<Map<String, Object>> res = api.asCurrent(spec).retrieve().toEntity(Api.MAP);
+        api.remember(res.getStatusCode(), res.getBody());
     }
 }

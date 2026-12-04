@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -111,6 +112,8 @@ public class FleetService {
         if (wasReserved) {
             events.publishEvent(new EBikeWithdrawnEvent(bike.getId(), bike.getCode()));
         }
+        // The response shows the station, after the transaction has closed.
+        Hibernate.initialize(bike.getStation());
         return bike;
     }
 
