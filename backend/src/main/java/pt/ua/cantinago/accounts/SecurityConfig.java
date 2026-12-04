@@ -42,6 +42,8 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 @EnableConfigurationProperties(SecurityProperties.class)
 public class SecurityConfig {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         AuthenticationEntryPoint unauthorized = (req, res, ex) -> {
@@ -50,6 +52,9 @@ public class SecurityConfig {
         };
         AccessDeniedHandler forbidden = (req, res, ex) ->
                 writeProblem(res, HttpStatus.FORBIDDEN, "Your role cannot access this resource");
+        // CSRF needs a credential the browser sends by itself (a cookie). This API is stateless and
+        // reads the JWT only from the Authorization header, so CSRF does not apply. Re-enable it if
+        // authentication ever moves to cookies.
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
@@ -79,7 +84,7 @@ public class SecurityConfig {
     SecretKey jwtKey(SecurityProperties props) {
         if (props.jwtSecret() == null || props.jwtSecret().isBlank()) {
             byte[] random = new byte[32];
-            new SecureRandom().nextBytes(random);
+            RANDOM.nextBytes(random);
             return new SecretKeySpec(random, "HmacSHA256");
         }
         return key(props);
