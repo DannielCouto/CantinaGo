@@ -42,6 +42,8 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 @EnableConfigurationProperties(SecurityProperties.class)
 public class SecurityConfig {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         AuthenticationEntryPoint unauthorized = (req, res, ex) -> {
@@ -79,7 +81,7 @@ public class SecurityConfig {
     SecretKey jwtKey(SecurityProperties props) {
         if (props.jwtSecret() == null || props.jwtSecret().isBlank()) {
             byte[] random = new byte[32];
-            new SecureRandom().nextBytes(random);
+            RANDOM.nextBytes(random);
             return new SecretKeySpec(random, "HmacSHA256");
         }
         return key(props);

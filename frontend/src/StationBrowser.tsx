@@ -41,7 +41,7 @@ export default function StationBrowser({ actions, refreshKey = 0 }: Props = {}) 
           }
         })
         .catch((e: Error) => active && setError(`Não foi possível carregar as e-bikes (${e.message}).`))
-    load()
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false

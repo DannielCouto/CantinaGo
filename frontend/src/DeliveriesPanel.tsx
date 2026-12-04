@@ -62,7 +62,7 @@ export default function DeliveriesPanel({ token }: Props) {
         })
         .catch(() => undefined)
     }
-    load()
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false
@@ -231,7 +231,7 @@ export default function DeliveriesPanel({ token }: Props) {
               className="close-form"
               onSubmit={(e) => {
                 e.preventDefault()
-                deliver(o)
+                void deliver(o)
               }}
             >
               <input
