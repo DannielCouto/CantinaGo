@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
@@ -95,6 +97,21 @@ class OrderServiceTest {
         assertThat(o.getLocation().describe()).isEqualTo("Edifício 4 — DETI, 4.2.15");
         assertThat(o.getDeliveryCode()).matches("\\d{4}");
         assertThat(o.getPickupToken()).hasSizeGreaterThanOrEqualTo(16);
+    }
+
+    /** US2.1: a dish can only be ordered for a day it is served on. */
+    @Test
+    void aDishNotServedOnTheDeliveryDayIsRefused() {
+        Product wednesdays = new Product(2L, "Bacalhau com natas", "", new BigDecimal("3.90"),
+                Set.of(DayOfWeek.WEDNESDAY));
+        ReflectionTestUtils.setField(wednesdays, "id", 22L);
+        when(catalog.product(22L)).thenReturn(wednesdays);
+
+        assertThatThrownBy(() -> service.place(INES, 2L, List.of(new LineRequest(22L, 1)), room(), TUESDAY_13))
+                .isInstanceOf(OrderRejectedException.class)
+                .hasMessageContaining("Bacalhau com natas is not on the menu");
+        assertThat(service.place(INES, 2L, List.of(new LineRequest(22L, 1)), room(),
+                TUESDAY_13.plus(Duration.ofDays(1))).getStatus()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
     }
 
     /** BR13: an address in the surrounding zone pays 2.50 EUR. */

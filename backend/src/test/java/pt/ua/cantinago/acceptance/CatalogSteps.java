@@ -7,6 +7,8 @@ import io.cucumber.java.pt.E;
 import io.cucumber.java.pt.Entao;
 import io.cucumber.java.pt.Quando;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +26,27 @@ public class CatalogSteps {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private TestClock clock;
+
     private List<Map<String, Object>> menu;
 
     @Quando("a cliente consulta a ementa da {string}")
     public void customerReadsMenu(String vendor) {
         menu = api.client().get().uri("/api/vendors/{id}/products", vendorId(vendor)).retrieve().body(LIST);
+    }
+
+    @Quando("a cliente consulta a ementa da {string} de {word}")
+    public void customerReadsMenuOf(String vendor, String day) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), OrderSteps.LISBON);
+        LocalDate date = today.with(TemporalAdjusters.nextOrSame(OrderSteps.DAYS.get(day)));
+        menu = api.client().get().uri("/api/vendors/{id}/products?date={date}", vendorId(vendor), date)
+                .retrieve().body(LIST);
+    }
+
+    @Entao("a ementa tem {string} e não tem {string}")
+    public void menuHasAndHasNot(String present, String absent) {
+        assertThat(menu).extracting(p -> p.get("name")).contains(present).doesNotContain(absent);
     }
 
     @Dado("que o produto {string} da {string} está esgotado")

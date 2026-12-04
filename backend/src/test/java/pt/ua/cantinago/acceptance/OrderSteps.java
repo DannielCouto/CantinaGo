@@ -25,7 +25,7 @@ public class OrderSteps {
 
     static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
     private static final Map<String, String> CUSTOMERS = Map.of("Inês", "ines@ua.test", "Rui", "rui@ua.test");
-    private static final Map<String, DayOfWeek> DAYS = Map.of(
+    static final Map<String, DayOfWeek> DAYS = Map.of(
             "terça-feira", DayOfWeek.TUESDAY, "quarta-feira", DayOfWeek.WEDNESDAY, "quinta-feira", DayOfWeek.THURSDAY);
     private static final Map<String, String> STATUS = Map.of(
             "por pagar", "AWAITING_PAYMENT", "pago", "PAID", "pronto", "READY", "atribuído", "ASSIGNED",
@@ -233,7 +233,9 @@ public class OrderSteps {
     private void cart(String vendor) {
         vendorId = vendorId(vendor);
         productId = jdbc.queryForObject(
-                "SELECT id FROM products WHERE vendor_id = ? AND NOT sold_out ORDER BY id LIMIT 1", Long.class, vendorId);
+                "SELECT id FROM products p WHERE vendor_id = ? AND NOT sold_out AND NOT EXISTS"
+                        + " (SELECT 1 FROM product_days d WHERE d.product_id = p.id) ORDER BY id LIMIT 1",
+                Long.class, vendorId);
     }
 
     private Map<String, Object> campusRoom() {

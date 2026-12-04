@@ -148,7 +148,8 @@ public class DispatchSteps {
                         "SELECT id FROM buildings WHERE name = 'Edifício 4 — DETI'", Long.class), "room", "4.2.15")
                 : addressAt(1.5);
         long vendor = jdbc.queryForObject("SELECT id FROM vendors WHERE name = 'Cantina do Crasto'", Long.class);
-        long product = jdbc.queryForObject("SELECT id FROM products WHERE vendor_id = ? ORDER BY id LIMIT 1", Long.class, vendor);
+        long product = jdbc.queryForObject("SELECT id FROM products p WHERE vendor_id = ? AND NOT EXISTS"
+                + " (SELECT 1 FROM product_days d WHERE d.product_id = p.id) ORDER BY id LIMIT 1", Long.class, vendor);
         Instant at = clock.instant().plus(Duration.ofMinutes(90));
         Map<String, Object> order = api.asCurrent(api.client().post().uri("/api/orders").body(Map.of(
                         "vendorId", vendor, "lines", List.of(Map.of("productId", product, "quantity", 1)),
