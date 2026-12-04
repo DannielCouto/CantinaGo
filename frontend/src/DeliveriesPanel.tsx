@@ -136,6 +136,26 @@ export default function DeliveriesPanel({ token }: Props) {
         </ul>
       )}
 
+      {earnings && earnings.deliveries.length > 0 && (
+        <details>
+          <summary>Ganhos por entrega</summary>
+          <ul className="menu" aria-label="Ganhos por entrega">
+            {earnings.deliveries.map((d) => (
+              <li key={d.orderId} className="dish">
+                <div>
+                  <span className="dish-name">#{d.orderId} · {d.vendorName}</span>
+                  <span className="muted dish-desc">
+                    {dayHourMinute(d.deliveredAt)} · entrega {euros(d.fee)}
+                    {d.tip > 0 && ` · gorjeta ${euros(d.tip)}`}
+                  </span>
+                </div>
+                <span className="price">{euros(d.earning)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {!offer && (
         <button type="button" onClick={look}>
           Procurar pedido
