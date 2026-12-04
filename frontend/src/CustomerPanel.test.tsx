@@ -111,6 +111,7 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
     mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'READY' }]) })
 
     render(<CustomerPanel token="t" />)
+    await userEvent.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
 
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
     expect(card).toHaveTextContent('Pronto')
@@ -125,6 +126,7 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
     const user = userEvent.setup()
 
     render(<CustomerPanel token="t" />)
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
     await user.click(await screen.findByRole('button', { name: 'Cancelar pedido 101' }))
 
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
@@ -133,3 +135,57 @@ describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
   })
 })
 
+describe('Customer space (SCRUM-575)', () => {
+  it('keeps the menu and the orders in separate tabs', async () => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([order]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    expect(await screen.findByRole('list', { name: 'Ementa' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Os meus pedidos' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
+
+    expect(await screen.findByRole('region', { name: 'Pedido 101' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Ementa' })).not.toBeInTheDocument()
+  })
+
+  it('opens the orders after ordering', async () => {
+    mockApi({ ...base, 'POST /api/orders': () => Response.json(order, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartAndPlace(user)
+
+    expect(await screen.findByRole('tab', { name: /Os meus pedidos/, selected: true })).toBeInTheDocument()
+  })
+
+  it('counts only the orders in progress', async () => {
+    mockApi({
+      ...base,
+      'GET /api/orders': () =>
+        Response.json([
+          { ...order, id: 1, status: 'PAID' },
+          { ...order, id: 2, status: 'PICKED_UP' },
+          { ...order, id: 3, status: 'DELIVERED' },
+          { ...order, id: 4, status: 'CANCELLED' },
+        ]),
+    })
+
+    render(<CustomerPanel token="t" />)
+
+    expect(await screen.findByRole('tab', { name: 'Os meus pedidos 2' })).toBeInTheDocument()
+  })
+
+  it('keeps the cart when the tab changes', async () => {
+    mockApi(base)
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+    await user.click(screen.getByRole('tab', { name: /Os meus pedidos/ }))
+    expect(screen.getByText('Ainda não tens pedidos.')).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'Encomendar' }))
+
+    expect(screen.getByRole('region', { name: 'Carrinho' })).toHaveTextContent('Francesinha')
+  })
+})
