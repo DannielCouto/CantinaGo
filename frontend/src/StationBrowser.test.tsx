@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
+import StationBrowser from './StationBrowser'
 
 const stations = [
   { id: 1, name: 'DETI (edifício 4)', latitude: 40.63, longitude: -8.66, capacity: 10 },
@@ -19,14 +19,14 @@ function mockApi(routes: Record<string, unknown>) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('App', () => {
+describe('StationBrowser (US7.4)', () => {
   it('shows reservable e-bikes of the first station', async () => {
     mockApi({
       '/api/stations': stations,
       '/api/stations/1/ebikes': [{ code: 'EB-01', type: 'NORMAL', status: 'AVAILABLE', battery: 92 }],
     })
 
-    render(<App />)
+    render(<StationBrowser />)
 
     const list = await screen.findByRole('list', { name: 'E-bikes reserváveis' })
     expect(within(list).getByText('EB-01')).toBeInTheDocument()
@@ -42,19 +42,19 @@ describe('App', () => {
     })
     const user = userEvent.setup()
 
-    render(<App />)
+    render(<StationBrowser />)
     await screen.findByText('Nenhuma e-bike reservável nesta estação.')
     await user.selectOptions(screen.getByLabelText('Estação'), '3')
     await user.selectOptions(screen.getByLabelText('Tipo'), 'CARGO')
 
     expect(await screen.findByText('EB-11')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/stations/3/ebikes?type=CARGO')
+    expect(fetchMock).toHaveBeenCalledWith('/api/stations/3/ebikes?type=CARGO', expect.anything())
   })
 
   it('shows an error when the API is down', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503, statusText: 'Service Unavailable' })))
 
-    render(<App />)
+    render(<StationBrowser />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as estações')
   })

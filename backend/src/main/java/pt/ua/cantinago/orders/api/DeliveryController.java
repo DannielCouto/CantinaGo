@@ -1,0 +1,77 @@
+package pt.ua.cantinago.orders.api;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.orders.DispatchService;
+import pt.ua.cantinago.orders.Earnings;
+import pt.ua.cantinago.orders.domain.Order;
+
+/** The courier takes orders (US6.1), delivers them (US3.7) and sees the earnings (US9.1). */
+@RestController
+@PreAuthorize("hasRole('COURIER')")
+public class DeliveryController {
+
+    private final DispatchService dispatch;
+
+    public DeliveryController(DispatchService dispatch) {
+        this.dispatch = dispatch;
+    }
+
+    public record OfferDto(long orderId, String vendorName, String location, Instant deliverAt, BigDecimal fee,
+            Instant expiresAt) {}
+
+    public record DeliverRequest(@NotBlank String code) {}
+
+    /** BR17: the offer must be accepted before {@code expiresAt}. */
+    @PostMapping("/api/deliveries/offer")
+    public ResponseEntity<OfferDto> offer(@AuthenticationPrincipal Jwt jwt) {
+        return dispatch.offer(courierId(jwt)).map(p -> {
+            Order o = dispatch.order(p.getOrderId());
+            return ResponseEntity.ok(new OfferDto(o.getId(), o.getVendorName(), o.getLocation().describe(),
+                    o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt()));
+        }).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/api/deliveries/{orderId}/accept")
+    public CourierOrderDto accept(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
+        return CourierOrderDto.from(dispatch.accept(courierId(jwt), orderId));
+    }
+
+    @PostMapping("/api/deliveries/{orderId}/refuse")
+    public ResponseEntity<Void> refuse(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
+        dispatch.refuse(courierId(jwt), orderId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/deliveries")
+    public List<CourierOrderDto> carrying(@AuthenticationPrincipal Jwt jwt) {
+        return dispatch.carrying(courierId(jwt)).stream().map(CourierOrderDto::from).toList();
+    }
+
+    @PostMapping("/api/deliveries/{orderId}/deliver")
+    public CourierOrderDto deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
+            @Valid @RequestBody DeliverRequest req) {
+        return CourierOrderDto.from(dispatch.deliver(courierId(jwt), orderId, req.code()));
+    }
+
+    @GetMapping("/api/earnings")
+    public Earnings earnings(@AuthenticationPrincipal Jwt jwt) {
+        return dispatch.earnings(courierId(jwt));
+    }
+
+    private static long courierId(Jwt jwt) {
+        return Long.parseLong(jwt.getSubject());
+    }
+}

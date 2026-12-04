@@ -1,0 +1,33 @@
+# language: pt
+@SCRUM-42 @US4.1 @US4.2
+Funcionalidade: Gerir os pedidos no ponto de venda
+
+  Contexto:
+    Dado que são 11:00 de terça-feira
+
+  Cenário: A fila mostra os pedidos pagos pela hora de recolha
+    Dado que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
+    E que a cliente "Rui" pagou um pedido da "Cantina do Crasto" para as 12:30
+    E que "fernanda@ua.test" entrou na aplicação
+    Quando consulta a fila da "Cantina do Crasto"
+    Então a fila tem os pedidos de "Rui" e "Inês", por esta ordem
+
+  Cenário: Um pedido por pagar não aparece na fila
+    Dado que a cliente "Inês" entrou na aplicação
+    E que a cliente "Inês" tem um pedido por pagar
+    E que "fernanda@ua.test" entrou na aplicação
+    Quando consulta a fila da "Cantina do Crasto"
+    Então a fila está vazia
+
+  Cenário: Marcar um pedido como pronto
+    Dado que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
+    E que "fernanda@ua.test" entrou na aplicação
+    Quando marca o pedido de "Inês" como pronto
+    Então o pedido de "Inês" fica "pronto"
+
+  Cenário: O staff de outro ponto de venda não marca o pedido
+    Dado que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
+    E que "staff5@ua.test" entrou na aplicação
+    Quando marca o pedido de "Inês" como pronto
+    Então o pedido é recusado com o estado 403
+    E o pedido de "Inês" fica "pago"

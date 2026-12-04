@@ -23,11 +23,12 @@ import org.springframework.web.client.RestClient;
 import pt.ua.cantinago.fleet.domain.EBike;
 import pt.ua.cantinago.fleet.domain.EBikeRepository;
 import pt.ua.cantinago.fleet.domain.EBikeStatus;
+import pt.ua.cantinago.maintenance.domain.TicketRepository;
 import pt.ua.cantinago.telemetry.MqttTelemetryAdapter;
 
 public class FleetSteps {
 
-    private static final Map<String, EBikeStatus> STATUS = Map.of(
+    static final Map<String, EBikeStatus> STATUS = Map.of(
             "disponível", EBikeStatus.AVAILABLE,
             "reservada", EBikeStatus.RESERVED,
             "em uso", EBikeStatus.IN_USE,
@@ -42,6 +43,9 @@ public class FleetSteps {
 
     @Autowired
     private MqttTelemetryAdapter adapter;
+
+    @Autowired
+    private TicketRepository tickets;
 
     private final Map<String, EBikeSnapshot> original = new HashMap<>();
 
@@ -69,6 +73,22 @@ public class FleetSteps {
         // SLO2: state is updated less than 5 s after the reading.
         await().atMost(Duration.ofSeconds(5))
                 .until(() -> ebikes.findByCode(code).orElseThrow().getBattery() == battery);
+    }
+
+    /** BR12: a reading carrying a fault event; waits until maintenance has opened the ticket. */
+    @Quando("o simulador envia um evento de avaria {string} para a e-bike {string}")
+    public void simulatorSendsFault(String fault, String code) throws MqttException {
+        await().atMost(Duration.ofSeconds(10)).until(adapter::isConnected);
+        MqttClient publisher = new MqttClient(
+                CucumberSpringConfiguration.brokerUrl(), "test-" + UUID.randomUUID(), new MemoryPersistence());
+        publisher.connect();
+        String payload = "{\"code\":\"%s\",\"battery\":%d,\"fault\":\"%s\"}"
+                .formatted(code, ebikes.findByCode(code).orElseThrow().getBattery(), fault);
+        publisher.publish("cantinago/telemetry/" + code, payload.getBytes(StandardCharsets.UTF_8), 1, false);
+        publisher.disconnect();
+        publisher.close();
+        long id = ebikes.findByCode(code).orElseThrow().getId();
+        await().atMost(Duration.ofSeconds(5)).until(() -> tickets.findOpenByEbikeId(id).isPresent());
     }
 
     @Entao("a e-bike {string} aparece nas e-bikes reserváveis da estação")

@@ -195,6 +195,26 @@ docker compose up --build   # http://localhost:8000 (frontend) · http://localho
 | `broker`    | Eclipse Mosquitto (MQTT)           | 1883  |
 | `simulator` | Python, paho-mqtt                  | —     |
 
+### Contas de demonstração
+
+A API usa tokens JWT (`POST /api/auth/login`, depois `Authorization: Bearer <token>`). Os erros
+401 (sem autenticação) e 403 (papel sem acesso) vêm como problem details (RFC 9457). As estações
+e as e-bikes reserváveis são públicas.
+
+As contas sintéticas (domínio reservado `.test`) não têm palavra-passe na base de dados: o backend
+atribui-lhes `DEMO_PASSWORD` no arranque (no Compose, por defeito `cantinago`). `JWT_SECRET`
+vazio gera uma chave aleatória em cada arranque; num deploy partilhado, definir as duas variáveis.
+
+| Conta              | Papel                         |
+|--------------------|-------------------------------|
+| `tiago@ua.test`    | estafeta e cliente            |
+| `ines@ua.test`, `rui@ua.test` | cliente            |
+| `fernanda@ua.test` | staff                         |
+| `marta@ua.test`    | gestora do serviço (SASUA)    |
+| `sofia@ua.test`    | coordenadora de operações     |
+| `joao@ua.test`     | técnico                       |
+| `admin@ua.test`    | administrador da plataforma   |
+
 Testes: `mvn verify` em `backend/` (unitários, integração com Testcontainers e Cucumber em
 português) e `npm test` em `frontend/`. Ver [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
 

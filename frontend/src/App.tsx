@@ -1,101 +1,59 @@
-import { useEffect, useState } from 'react'
-import { fetchReservableEBikes, fetchStations, type EBike, type EBikeType, type Station } from './api'
-
-const REFRESH_MS = 5000
-
-const TYPE_LABEL: Record<EBikeType, string> = { NORMAL: 'Normal', CARGO: 'Carga' }
+import { useState } from 'react'
+import type { Session } from './api'
+import CourierPanel from './CourierPanel'
+import CustomerPanel from './CustomerPanel'
+import DeliveriesPanel from './DeliveriesPanel'
+import FleetPanel from './FleetPanel'
+import LoginForm from './LoginForm'
+import MenuBrowser from './MenuBrowser'
+import StaffPanel from './StaffPanel'
+import RulesPanel from './RulesPanel'
+import TechnicianPanel from './TechnicianPanel'
+import TicketsPanel from './TicketsPanel'
+import StationBrowser from './StationBrowser'
+import { loadSession, saveSession } from './session'
 
 export default function App() {
-  const [stations, setStations] = useState<Station[]>([])
-  const [stationId, setStationId] = useState<number | null>(null)
-  const [type, setType] = useState<EBikeType | ''>('')
-  const [ebikes, setEbikes] = useState<EBike[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [session, setSession] = useState<Session | null>(loadSession)
 
-  useEffect(() => {
-    fetchStations()
-      .then((list) => {
-        setStations(list)
-        if (list.length > 0) setStationId(list[0].id)
-      })
-      .catch((e: Error) => setError(`Não foi possível carregar as estações (${e.message}).`))
-  }, [])
-
-  // US7.4: reservable e-bikes at the selected station, refreshed so telemetry changes show up.
-  useEffect(() => {
-    if (stationId === null) return
-    let active = true
-    const load = () =>
-      fetchReservableEBikes(stationId, type || undefined)
-        .then((list) => {
-          if (active) {
-            setEbikes(list)
-            setError(null)
-          }
-        })
-        .catch((e: Error) => active && setError(`Não foi possível carregar as e-bikes (${e.message}).`))
-    load()
-    const timer = setInterval(load, REFRESH_MS)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [stationId, type])
+  function changeSession(next: Session | null) {
+    saveSession(next)
+    setSession(next)
+  }
 
   return (
     <main className="page">
       <header className="masthead">
-        <h1>CantinaGo</h1>
-        <p className="lede">E-bikes disponíveis por estação</p>
+        <div>
+          <h1>CantinaGo</h1>
+          <p className="lede">Refeições da UA entregues por estudantes, nas e-bikes da universidade</p>
+        </div>
+        {session ? (
+          <div className="whoami">
+            <span className="name">{session.user.name}</span>
+            <button type="button" className="secondary" onClick={() => changeSession(null)}>
+              Sair
+            </button>
+          </div>
+        ) : (
+          <LoginForm onLogin={changeSession} />
+        )}
       </header>
 
-      <section className="filters" aria-label="Filtros">
-        <label>
-          Estação
-          <select
-            value={stationId ?? ''}
-            onChange={(e) => setStationId(Number(e.target.value))}
-            disabled={stations.length === 0}
-          >
-            {stations.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Tipo
-          <select value={type} onChange={(e) => setType(e.target.value as EBikeType | '')}>
-            <option value="">Todos</option>
-            <option value="NORMAL">Normal</option>
-            <option value="CARGO">Carga</option>
-          </select>
-        </label>
-      </section>
-
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+      {session?.user.roles.includes('STAFF') && <StaffPanel token={session.token} />}
+      {!session && <MenuBrowser />}
+      {session?.user.roles.includes('CUSTOMER') && <CustomerPanel token={session.token} />}
+      {session?.user.roles.includes('MANAGER') && <RulesPanel token={session.token} />}
+      {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
+        <TicketsPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
+      )}
+      {session?.user.roles.includes('TECHNICIAN') && <TechnicianPanel token={session.token} />}
+      {session && (session.user.roles.includes('OPERATOR') || session.user.roles.includes('MANAGER')) && (
+        <FleetPanel token={session.token} canManage={session.user.roles.includes('OPERATOR')} />
       )}
 
-      {ebikes && ebikes.length === 0 && <p className="empty">Nenhuma e-bike reservável nesta estação.</p>}
-
-      {ebikes && ebikes.length > 0 && (
-        <ul className="bikes" aria-label="E-bikes reserváveis">
-          {ebikes.map((b) => (
-            <li key={b.code} className="bike">
-              <span className="code">{b.code}</span>
-              <span className="type">{TYPE_LABEL[b.type]}</span>
-              <span className="battery" aria-label={`Bateria ${b.battery} %`}>
-                <span className="bar" style={{ width: `${b.battery}%` }} />
-                <span className="pct">{b.battery} %</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {session?.user.roles.includes('COURIER') && <DeliveriesPanel token={session.token} />}
+      {session?.user.roles.includes('COURIER') ? <CourierPanel token={session.token} /> : <StationBrowser />}
     </main>
   )
 }

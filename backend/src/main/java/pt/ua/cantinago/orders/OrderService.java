@@ -1,0 +1,193 @@
+package pt.ua.cantinago.orders;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.cantinago.backoffice.OrderRules;
+import pt.ua.cantinago.backoffice.OrderRulesService;
+import pt.ua.cantinago.catalog.CatalogService;
+import pt.ua.cantinago.catalog.NotStaffOfVendorException;
+import pt.ua.cantinago.catalog.domain.Product;
+import pt.ua.cantinago.catalog.domain.Vendor;
+import pt.ua.cantinago.orders.domain.Building;
+import pt.ua.cantinago.orders.domain.BuildingRepository;
+import pt.ua.cantinago.orders.domain.DeliveryFee;
+import pt.ua.cantinago.orders.domain.DeliveryLocation;
+import pt.ua.cantinago.orders.domain.LeadTime;
+import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderLine;
+import pt.ua.cantinago.orders.domain.OrderRepository;
+import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.orders.domain.ServiceZone;
+import pt.ua.cantinago.payments.PaymentService;
+
+/** Placing and paying meal orders (US3.1, US3.2, US3.3, US3.5; BR10, BR13, BR15, BR16). */
+@Service
+public class OrderService {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final OrderRepository orders;
+    private final BuildingRepository buildings;
+    private final CatalogService catalog;
+    private final OrderRulesService rules;
+    private final PaymentService payments;
+    private final Clock clock;
+
+    public OrderService(OrderRepository orders, BuildingRepository buildings, CatalogService catalog,
+            OrderRulesService rules, PaymentService payments, Clock clock) {
+        this.orders = orders;
+        this.buildings = buildings;
+        this.catalog = catalog;
+        this.rules = rules;
+        this.payments = payments;
+        this.clock = clock;
+    }
+
+    public record LineRequest(long productId, int quantity) {}
+
+    /** Either a building and room on campus, or an address with its coordinates. */
+    public record LocationRequest(Long buildingId, String room, String address, Double latitude, Double longitude) {}
+
+    @Transactional
+    public Order place(long customerId, long vendorId, List<LineRequest> lines, LocationRequest where,
+            Instant deliverAt) {
+        OrderRules r = rules.current();
+        Vendor vendor = catalog.vendor(vendorId);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), CatalogService.LISBON);
+        LocalDateTime at = LocalDateTime.ofInstant(deliverAt, CatalogService.LISBON);
+        if (!LeadTime.accepts(now, at, r)) {
+            throw new OrderRejectedException("The delivery time must be at least " + r.minLeadMinutes()
+                    + " minutes from now and no later than the end of the next working day");
+        }
+        if (!vendor.hours().isOpenAt(at)) {
+            throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
+        }
+        DeliveryLocation location = locate(where, r);
+        List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l)).toList();
+        return orders.save(new Order(customerId, vendorId, vendor.getName(), orderLines, location, deliverAt,
+                clock.instant(), DeliveryFee.of(location, r), deliveryCode(), pickupToken()));
+    }
+
+    /** US3.3: pay in the sandbox gateway. Declined: the order stays awaiting payment (402). */
+    @Transactional
+    public Order pay(long customerId, long orderId, PaymentMethod method) {
+        Order o = mine(customerId, orderId);
+        if (o.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException("Order " + orderId + " is already " + o.getStatus());
+        }
+        payments.chargeOrder(o.getId(), o.total());
+        o.markPaid(method);
+        return o;
+    }
+
+    /** US3.5: the customer follows their own order. */
+    @Transactional(readOnly = true)
+    public Order mine(long customerId, long orderId) {
+        return orders.findById(orderId)
+                .filter(o -> o.getCustomerId() == customerId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Order> myOrders(long customerId) {
+        return orders.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    }
+
+    /** US4.1: the point of sale's queue (paid, ready, assigned), by pickup time then creation. */
+    @Transactional(readOnly = true)
+    public List<Order> queue(long staffId, long vendorId) {
+        requireStaff(staffId, vendorId);
+        return orders.findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(vendorId,
+                List.of(OrderStatus.PAID, OrderStatus.READY, OrderStatus.ASSIGNED));
+    }
+
+    /** US4.2: the staff marks an order ready, so couriers can take it. */
+    @Transactional
+    public Order markReady(long staffId, long orderId) {
+        Order o = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        requireStaff(staffId, o.getVendorId());
+        o.markReady(clock.instant());
+        return o;
+    }
+
+    /** US3.4: the customer cancels before preparation; a paid order is refunded. */
+    @Transactional
+    public Order cancel(long customerId, long orderId) {
+        Order o = mine(customerId, orderId);
+        if (o.cancel()) {
+            payments.refundOrder(o.getId());
+        }
+        return o;
+    }
+
+    /** US4.3: the staff reads the courier's QR; another order's QR is refused and nothing changes. */
+    @Transactional
+    public Order pickUp(long staffId, long orderId, String token) {
+        Order o = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        requireStaff(staffId, o.getVendorId());
+        o.pickUp(token, clock.instant());
+        return o;
+    }
+
+    private void requireStaff(long staffId, long vendorId) {
+        if (!catalog.vendor(vendorId).hasStaff(staffId)) {
+            throw new NotStaffOfVendorException(vendorId);
+        }
+    }
+
+    /** US8.1 */
+    @Transactional(readOnly = true)
+    public List<Building> buildings() {
+        return buildings.findAllByOrderByName();
+    }
+
+    private DeliveryLocation locate(LocationRequest where, OrderRules r) {
+        if (where.buildingId() != null) {
+            Building b = buildings.findById(where.buildingId())
+                    .orElseThrow(() -> new OrderRejectedException("Unknown building " + where.buildingId()));
+            if (where.room() == null || !b.hasRoom(where.room())) {
+                throw new OrderRejectedException("Room " + where.room() + " is not in " + b.getName());
+            }
+            return DeliveryLocation.campus(b.getId(), b.getName(), where.room(), b.getLatitude(), b.getLongitude());
+        }
+        if (where.address() == null || where.address().isBlank() || where.latitude() == null
+                || where.longitude() == null) {
+            throw new OrderRejectedException("Give a building and room, or an address with its location");
+        }
+        if (!ServiceZone.contains(r, where.latitude(), where.longitude())) {
+            throw new OrderRejectedException("The address is outside the service zone (" + r.serviceRadiusKm()
+                    + " km around the campus)");
+        }
+        return DeliveryLocation.address(where.address(), where.latitude(), where.longitude());
+    }
+
+    private OrderLine line(long vendorId, LineRequest l) {
+        if (l.quantity() < 1) {
+            throw new OrderRejectedException("Quantities must be at least 1");
+        }
+        Product p = catalog.product(l.productId());
+        if (p.getVendorId() != vendorId) {
+            throw new OrderRejectedException(p.getName() + " is not sold at this point of sale");
+        }
+        if (p.isSoldOut()) {
+            throw new OrderRejectedException(p.getName() + " is sold out");
+        }
+        return new OrderLine(p.getId(), p.getName(), p.getPrice(), l.quantity());
+    }
+
+    private static String deliveryCode() {
+        return String.format("%04d", RANDOM.nextInt(10_000));
+    }
+
+    private static String pickupToken() {
+        byte[] bytes = new byte[16];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+}

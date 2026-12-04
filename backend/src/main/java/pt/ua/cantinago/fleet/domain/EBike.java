@@ -34,6 +34,9 @@ public class EBike {
     private boolean locked;
     private Instant lastTelemetryAt;
 
+    /** A maintenance ticket arrived while the bike was in use: it goes to maintenance on return. */
+    private boolean maintenancePending;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "station_id")
     private Station station;
@@ -57,6 +60,116 @@ public class EBike {
      */
     public boolean isReservable(int minBattery) {
         return status == EBikeStatus.AVAILABLE && battery >= minBattery;
+    }
+
+    /** BR1: available → reserved. */
+    public void reserve(int minBattery) {
+        requireReservable(minBattery);
+        status = EBikeStatus.RESERVED;
+    }
+
+    /** BR6: reserved → available when a reservation expires or is cancelled. */
+    public void releaseReservation() {
+        if (status == EBikeStatus.RESERVED) {
+            status = EBikeStatus.AVAILABLE;
+        }
+    }
+
+    /**
+     * Starts a use: reserved → in use for the courier holding the reservation, or available → in use
+     * when the bike is reservable (BR1). The bike leaves its station and the lock opens.
+     */
+    public void unlock(int minBattery, boolean reservedByCaller) {
+        if (status == EBikeStatus.RESERVED && !reservedByCaller) {
+            throw new EBikeNotAvailableException(code, "is reserved by another courier");
+        }
+        if (status != EBikeStatus.RESERVED) {
+            requireReservable(minBattery);
+        }
+        status = EBikeStatus.IN_USE;
+        locked = false;
+        station = null;
+    }
+
+    /** End of a use: in use → available, docked and locked at the station (BR3 checked by the caller). */
+    public void returnTo(Station dock) {
+        if (status != EBikeStatus.IN_USE) {
+            throw new EBikeNotAvailableException(code, "is not in use (" + status + ")");
+        }
+        status = maintenancePending ? EBikeStatus.MAINTENANCE : EBikeStatus.AVAILABLE;
+        maintenancePending = false;
+        station = dock;
+        locked = true;
+    }
+
+    /**
+     * Lifecycle 3.3: available or reserved → maintenance (deactivation, courier report or BR12
+     * fault). A bike in use stays with the courier and goes to maintenance when returned.
+     *
+     * @return true when the status changed now
+     */
+    public boolean withdrawForMaintenance() {
+        switch (status) {
+            case AVAILABLE, RESERVED -> {
+                status = EBikeStatus.MAINTENANCE;
+                return true;
+            }
+            case IN_USE -> {
+                maintenancePending = true;
+                return false;
+            }
+            case MAINTENANCE -> {
+                return false;
+            }
+            default -> throw new EBikeNotAvailableException(code, "is retired");
+        }
+    }
+
+    /** US7.8: the operator deactivates a docked bike (→ maintenance). Never one in use. */
+    public void deactivate() {
+        if (status == EBikeStatus.IN_USE || status == EBikeStatus.RETIRED) {
+            throw new EBikeNotAvailableException(code, "cannot be deactivated while " + status);
+        }
+        status = EBikeStatus.MAINTENANCE;
+    }
+
+    /** US7.8: the operator puts a bike in maintenance back in service. */
+    public void activate() {
+        if (status != EBikeStatus.MAINTENANCE) {
+            throw new EBikeNotAvailableException(code, "is not in maintenance (" + status + ")");
+        }
+        status = EBikeStatus.AVAILABLE;
+    }
+
+    /** US7.8: final state; the bike leaves its station. Not while in use. */
+    public void retire() {
+        if (status == EBikeStatus.IN_USE || status == EBikeStatus.RETIRED) {
+            throw new EBikeNotAvailableException(code, "cannot be retired while " + status);
+        }
+        status = EBikeStatus.RETIRED;
+        station = null;
+        maintenancePending = false;
+    }
+
+    /** Lifecycle 3.3: maintenance → available when the ticket is closed. Other states are left alone. */
+    public void restoreToService() {
+        if (status == EBikeStatus.MAINTENANCE) {
+            status = EBikeStatus.AVAILABLE;
+        }
+    }
+
+    public boolean isMaintenancePending() {
+        return maintenancePending;
+    }
+
+    private void requireReservable(int minBattery) {
+        if (status != EBikeStatus.AVAILABLE) {
+            throw new EBikeNotAvailableException(code, "is not available (" + status + ")");
+        }
+        if (battery < minBattery) {
+            throw new EBikeNotAvailableException(code, "has " + battery + " % battery, below the minimum of "
+                    + minBattery + " %");
+        }
     }
 
     /** Applies a telemetry reading. Null fields mean "not reported" and keep the current value. */

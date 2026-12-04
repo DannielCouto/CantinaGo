@@ -1,0 +1,19 @@
+package pt.ua.cantinago.orders.api;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderLine;
+import pt.ua.cantinago.orders.domain.OrderStatus;
+
+/** The courier's view: the pickup QR token (US4.3), never the customer's delivery code (US3.7). */
+public record CourierOrderDto(Long id, String vendorName, OrderStatus status, List<OrderLine> lines, String location,
+        double latitude, double longitude, Instant deliverAt, BigDecimal fee, BigDecimal tip, String pickupToken) {
+
+    static CourierOrderDto from(Order o) {
+        return new CourierOrderDto(o.getId(), o.getVendorName(), o.getStatus(), o.getLines(), o.getLocation().describe(),
+                o.getLocation().getLatitude(), o.getLocation().getLongitude(), o.getDeliverAt(), o.getDeliveryFee(),
+                o.getTip(), o.getPickupToken());
+    }
+}

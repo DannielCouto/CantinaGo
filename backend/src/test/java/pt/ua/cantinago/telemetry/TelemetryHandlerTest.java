@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.cantinago.fleet.FleetService;
+import pt.ua.cantinago.maintenance.MaintenanceService;
 import tools.jackson.databind.json.JsonMapper;
 
 class TelemetryHandlerTest {
@@ -24,12 +25,43 @@ class TelemetryHandlerTest {
     private static final Instant NOW = Instant.parse("2026-11-20T12:00:00Z");
 
     private FleetService fleet;
+    private MaintenanceService maintenance;
     private TelemetryHandler handler;
 
     @BeforeEach
     void setUp() {
         fleet = mock(FleetService.class);
-        handler = new TelemetryHandler(JsonMapper.builder().build(), fleet, Clock.fixed(NOW, ZoneOffset.UTC));
+        maintenance = mock(MaintenanceService.class);
+        handler = new TelemetryHandler(JsonMapper.builder().build(), fleet, maintenance,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    /** BR12: a fault event in the reading is handed to maintenance. */
+    @Test
+    void faultEventIsReportedToMaintenance() {
+        when(fleet.applyTelemetry("EB-12", 40, null, null, true, NOW)).thenReturn(true);
+
+        handler.handle("{\"code\":\"EB-12\",\"battery\":40,\"locked\":true,\"fault\":\"battery\"}");
+
+        verify(maintenance).reportTelemetryFault("EB-12", "battery");
+    }
+
+    @Test
+    void readingWithoutFaultDoesNotTouchMaintenance() {
+        when(fleet.applyTelemetry("EB-12", 40, null, null, true, NOW)).thenReturn(true);
+
+        handler.handle("{\"code\":\"EB-12\",\"battery\":40,\"locked\":true}");
+
+        verify(maintenance, never()).reportTelemetryFault(anyString(), anyString());
+    }
+
+    @Test
+    void faultOfAnUnknownBikeIsIgnored() {
+        when(fleet.applyTelemetry("EB-99", 40, null, null, null, NOW)).thenReturn(false);
+
+        handler.handle("{\"code\":\"EB-99\",\"battery\":40,\"fault\":\"battery\"}");
+
+        verify(maintenance, never()).reportTelemetryFault(anyString(), anyString());
     }
 
     @Test

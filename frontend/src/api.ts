@@ -15,12 +15,65 @@ export interface EBike {
   battery: number
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url)
-  if (!res.ok) {
-    throw new Error(`${res.status} ${res.statusText}`)
+export type Role = 'CUSTOMER' | 'COURIER' | 'STAFF' | 'OPERATOR' | 'TECHNICIAN' | 'MANAGER' | 'ADMIN'
+
+export interface User {
+  id: number
+  name: string
+  email: string
+  roles: Role[]
+}
+
+export interface Session {
+  token: string
+  user: User
+}
+
+/** An error response from the API, with the RFC 9457 problem detail when there is one. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly detail?: string
+
+  constructor(status: number, statusText: string, detail?: string) {
+    super(detail ?? `${status} ${statusText}`.trim())
+    this.status = status
+    this.detail = detail
   }
+}
+
+interface RequestOptions {
+  method?: string
+  token?: string
+  body?: unknown
+}
+
+async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (options.token) headers.Authorization = `Bearer ${options.token}`
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const init: RequestInit = { method: options.method ?? 'GET', headers }
+  if (options.body !== undefined) init.body = JSON.stringify(options.body)
+
+  const res = await fetch(url, init)
+  if (!res.ok) {
+    let detail: string | undefined
+    try {
+      detail = ((await res.json()) as { detail?: string }).detail
+    } catch {
+      detail = undefined
+    }
+    throw new ApiError(res.status, res.statusText, detail)
+  }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
+}
+
+function getJson<T>(url: string): Promise<T> {
+  return request<T>(url)
+}
+
+export function login(email: string, password: string): Promise<Session> {
+  return request<Session>('/api/auth/login', { method: 'POST', body: { email, password } })
 }
 
 export function fetchStations(): Promise<Station[]> {
@@ -30,4 +83,359 @@ export function fetchStations(): Promise<Station[]> {
 export function fetchReservableEBikes(stationId: number, type?: EBikeType): Promise<EBike[]> {
   const query = type ? `?type=${type}` : ''
   return getJson<EBike[]>(`/api/stations/${stationId}/ebikes${query}`)
+}
+
+export interface UsageRules {
+  maxRentalMinutes: number
+  minBattery: number
+  reservationMinutes: number
+  deposit: number
+  overtimeBlockMinutes: number
+  overtimeBlockPrice: number
+  safetyTrainingRequired: boolean
+}
+
+export function fetchRules(token: string): Promise<UsageRules> {
+  return request<UsageRules>('/api/rules', { token })
+}
+
+export function updateRules(token: string, rules: UsageRules): Promise<UsageRules> {
+  return request<UsageRules>('/api/rules', { method: 'PUT', token, body: rules })
+}
+
+export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
+  return request<Station>(`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
+}
+
+export interface Reservation {
+  id: number
+  ebikeCode: string
+  createdAt: string
+  expiresAt: string
+  status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'CONVERTED'
+}
+
+export interface Rental {
+  id: number
+  ebikeCode: string
+  startStationId: number | null
+  startedAt: string
+  maxRentalMinutes: number
+  endStationId: number | null
+  endedAt: string | null
+  durationMinutes: number | null
+  status: 'ACTIVE' | 'ENDED' | 'CANCELLED'
+  /** Amounts in EUR; null when there was no such charge. */
+  deposit: number | null
+  depositRefunded: number | null
+  overtime: number | null
+  overtimeStatus: 'ACCEPTED' | 'DECLINED' | null
+}
+
+/** 204 means "none". */
+export async function fetchActiveReservation(token: string): Promise<Reservation | null> {
+  return (await request<Reservation | undefined>('/api/reservations/active', { token })) ?? null
+}
+
+export async function fetchActiveRental(token: string): Promise<Rental | null> {
+  return (await request<Rental | undefined>('/api/rentals/active', { token })) ?? null
+}
+
+export function reserveEBike(token: string, ebikeCode: string): Promise<Reservation> {
+  return request<Reservation>('/api/reservations', { method: 'POST', token, body: { ebikeCode } })
+}
+
+export function cancelReservation(token: string, id: number): Promise<void> {
+  return request<void>(`/api/reservations/${id}`, { method: 'DELETE', token })
+}
+
+export function unlockEBike(token: string, ebikeCode: string): Promise<Rental> {
+  return request<Rental>('/api/rentals', { method: 'POST', token, body: { ebikeCode } })
+}
+
+/** US7.5: ends the use at a station; 409 when the station is full (BR3). */
+export function returnEBike(token: string, rentalId: number, endStationId: number): Promise<Rental> {
+  return request<Rental>(`/api/rentals/${rentalId}`, { method: 'PATCH', token, body: { endStationId } })
+}
+
+export type Severity = 'NORMAL' | 'CRITICAL'
+
+export interface Ticket {
+  id: number
+  ebikeCode: string
+  severity: Severity
+  description: string
+  source: 'OPERATOR' | 'COURIER' | 'TELEMETRY'
+  openedAt: string
+  slaDeadline: string
+  technicianId: number | null
+  status: 'OPEN' | 'ASSIGNED' | 'CLOSED'
+  closedAt: string | null
+  intervention: string | null
+  repairMinutes: number | null
+  /** Past the SLA deadline (BR9). */
+  overdue: boolean
+}
+
+export interface Technician {
+  id: number
+  name: string
+}
+
+export function fetchOpenTickets(token: string): Promise<Ticket[]> {
+  return request<Ticket[]>('/api/tickets', { token })
+}
+
+export function fetchTechnicians(token: string): Promise<Technician[]> {
+  return request<Technician[]>('/api/tickets/technicians', { token })
+}
+
+export function openTicket(token: string, ebikeCode: string, severity: Severity, description: string): Promise<Ticket> {
+  return request<Ticket>('/api/tickets', { method: 'POST', token, body: { ebikeCode, severity, description } })
+}
+
+export function assignTicket(token: string, id: number, technicianId: number): Promise<Ticket> {
+  return request<Ticket>(`/api/tickets/${id}/technician`, { method: 'PUT', token, body: { technicianId } })
+}
+
+export function fetchMyTickets(token: string): Promise<Ticket[]> {
+  return request<Ticket[]>('/api/tickets/mine', { token })
+}
+
+export function closeTicket(token: string, id: number, intervention: string): Promise<Ticket> {
+  return request<Ticket>(`/api/tickets/${id}/close`, { method: 'POST', token, body: { intervention } })
+}
+
+/** US7.2: stationId is where the bike was left; not needed in the first 5 minutes. */
+export function reportFault(token: string, rentalId: number, description: string, stationId?: number): Promise<Rental> {
+  const body = stationId ? { description, stationId } : { description }
+  return request<Rental>(`/api/rentals/${rentalId}/fault`, { method: 'POST', token, body })
+}
+
+export type EBikeStatus = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED'
+
+/** US7.3: a bike as the operator and the manager see it. */
+export interface FleetEBike {
+  code: string
+  type: EBikeType
+  status: EBikeStatus
+  battery: number
+  latitude: number | null
+  longitude: number | null
+  locked: boolean
+  stationId: number | null
+  stationName: string | null
+  lastTelemetryAt: string | null
+  maintenancePending: boolean
+}
+
+export function fetchFleet(token: string): Promise<FleetEBike[]> {
+  return request<FleetEBike[]>('/api/ebikes', { token })
+}
+
+export function registerEBike(token: string, code: string, type: EBikeType, stationId: number): Promise<FleetEBike> {
+  return request<FleetEBike>('/api/ebikes', { method: 'POST', token, body: { code, type, stationId } })
+}
+
+export function changeLifecycle(
+  token: string,
+  code: string,
+  action: 'deactivate' | 'activate' | 'retire',
+): Promise<FleetEBike> {
+  return request<FleetEBike>(`/api/ebikes/${code}/${action}`, { method: 'POST', token })
+}
+
+export interface ServiceWindow {
+  opensAt: string
+  closesAt: string
+}
+
+export interface Vendor {
+  id: number
+  name: string
+  openNow: boolean
+  /** Weekdays (BR16). */
+  windows: ServiceWindow[]
+}
+
+export interface Product {
+  id: number
+  vendorId: number
+  name: string
+  description: string
+  price: number
+  /** False when sold out (US2.2). */
+  available: boolean
+}
+
+export function fetchVendors(): Promise<Vendor[]> {
+  return request<Vendor[]>('/api/vendors')
+}
+
+export function fetchMenu(vendorId: number): Promise<Product[]> {
+  return request<Product[]>(`/api/vendors/${vendorId}/products`)
+}
+
+export function fetchMyVendors(token: string): Promise<Vendor[]> {
+  return request<Vendor[]>('/api/vendors/mine', { token })
+}
+
+export function setSoldOut(token: string, vendorId: number, productId: number, soldOut: boolean): Promise<Product> {
+  return request<Product>(`/api/vendors/${vendorId}/products/${productId}/sold-out`, {
+    method: 'PUT',
+    token,
+    body: { soldOut },
+  })
+}
+
+/** "11:30–14:30 e 19:00–21:00" */
+export function describeHours(windows: ServiceWindow[]): string {
+  return windows.map((w) => `${w.opensAt.slice(0, 5)}–${w.closesAt.slice(0, 5)}`).join(' e ')
+}
+
+export type OrderStatus = 'AWAITING_PAYMENT' | 'PAID' | 'READY' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED'
+
+export interface OrderLine {
+  productId: number
+  productName: string
+  unitPrice: number
+  quantity: number
+}
+
+export interface Order {
+  id: number
+  vendorId: number
+  vendorName: string
+  status: OrderStatus
+  lines: OrderLine[]
+  locationKind: 'CAMPUS' | 'ADDRESS'
+  location: string
+  deliverAt: string
+  createdAt: string
+  itemsTotal: number
+  deliveryFee: number
+  tip: number
+  total: number
+  paymentMethod: 'MBWAY' | 'CARD' | null
+  /** Given to the courier on delivery (US3.7). */
+  deliveryCode: string
+}
+
+export interface Building {
+  id: number
+  name: string
+  latitude: number
+  longitude: number
+  rooms: string[]
+}
+
+export type OrderLocation =
+  | { buildingId: number; room: string }
+  | { address: string; latitude: number; longitude: number }
+
+export function fetchBuildings(token: string): Promise<Building[]> {
+  return request<Building[]>('/api/buildings', { token })
+}
+
+export function fetchMyOrders(token: string): Promise<Order[]> {
+  return request<Order[]>('/api/orders', { token })
+}
+
+export function placeOrder(
+  token: string,
+  vendorId: number,
+  lines: { productId: number; quantity: number }[],
+  location: OrderLocation,
+  deliverAt: string,
+): Promise<Order> {
+  return request<Order>('/api/orders', { method: 'POST', token, body: { vendorId, lines, location, deliverAt } })
+}
+
+export function payOrder(token: string, id: number, method: 'MBWAY' | 'CARD'): Promise<Order> {
+  return request<Order>(`/api/orders/${id}/payment`, { method: 'POST', token, body: { method } })
+}
+
+/** What the point of sale sees of an order (US4.1): no delivery code. */
+export interface QueuedOrder {
+  id: number
+  status: OrderStatus
+  lines: OrderLine[]
+  location: string
+  deliverAt: string
+  createdAt: string
+  readyAt: string | null
+  courierId: number | null
+}
+
+export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {
+  return request<QueuedOrder[]>(`/api/vendors/${vendorId}/orders`, { token })
+}
+
+export function markReady(token: string, orderId: number): Promise<QueuedOrder> {
+  return request<QueuedOrder>(`/api/orders/${orderId}/ready`, { method: 'POST', token })
+}
+
+export function cancelOrder(token: string, orderId: number): Promise<Order> {
+  return request<Order>(`/api/orders/${orderId}/cancel`, { method: 'POST', token })
+}
+
+export interface Offer {
+  orderId: number
+  vendorName: string
+  location: string
+  deliverAt: string
+  /** Fee plus tip: what the courier earns (BR14). */
+  fee: number
+  /** BR17: accept before this. */
+  expiresAt: string
+}
+
+/** The courier's view of an order: the pickup QR token, never the customer's code. */
+export interface CourierOrder {
+  id: number
+  vendorName: string
+  status: OrderStatus
+  lines: OrderLine[]
+  location: string
+  latitude: number
+  longitude: number
+  deliverAt: string
+  fee: number
+  tip: number
+  pickupToken: string
+}
+
+export interface Earnings {
+  deliveries: { orderId: number; vendorName: string; deliveredAt: string; fee: number; tip: number; earning: number }[]
+  today: number
+  thisMonth: number
+  total: number
+}
+
+export async function requestOffer(token: string): Promise<Offer | null> {
+  return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
+}
+
+export function acceptOffer(token: string, orderId: number): Promise<CourierOrder> {
+  return request<CourierOrder>(`/api/deliveries/${orderId}/accept`, { method: 'POST', token })
+}
+
+export function refuseOffer(token: string, orderId: number): Promise<void> {
+  return request<void>(`/api/deliveries/${orderId}/refuse`, { method: 'POST', token })
+}
+
+export function fetchCarrying(token: string): Promise<CourierOrder[]> {
+  return request<CourierOrder[]>('/api/deliveries', { token })
+}
+
+export function deliverOrder(token: string, orderId: number, code: string): Promise<CourierOrder> {
+  return request<CourierOrder>(`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
+}
+
+export function fetchEarnings(token: string): Promise<Earnings> {
+  return request<Earnings>('/api/earnings', { token })
+}
+
+export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
+  return request<QueuedOrder>(`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
 }
