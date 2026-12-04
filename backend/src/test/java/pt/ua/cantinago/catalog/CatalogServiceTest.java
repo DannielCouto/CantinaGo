@@ -84,6 +84,16 @@ class CatalogServiceTest {
     }
 
     @Test
+    void listsTheSoldOutProductsOfAPointOfSale() {
+        Product sopa = new Product(2L, "Sopa do dia", "", new BigDecimal("0.80"));
+        ReflectionTestUtils.setField(sopa, "id", 21L);
+        peixe.setSoldOut(true);
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(peixe, sopa));
+
+        assertThat(at("2026-11-24T12:00:00Z").soldOutProducts(2L)).containsExactly(20L);
+    }
+
+    @Test
     void staffOfAnotherPointOfSaleCannot() {
         assertThatThrownBy(() -> at("2026-11-24T12:00:00Z").setSoldOut(10L, 2L, 20L, true))
                 .isInstanceOf(NotStaffOfVendorException.class);

@@ -365,6 +365,8 @@ export interface QueuedOrder {
   createdAt: string
   readyAt: string | null
   courierId: number | null
+  /** Dishes of a paid order that sold out before being prepared (US2.2). */
+  soldOut: string[]
 }
 
 export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {

@@ -89,6 +89,8 @@ export default function StaffPanel({ token }: Props) {
     try {
       const saved = await setSoldOut(token, vendor.id, p.id, p.available)
       setMenu((list) => list.map((x) => (x.id === saved.id ? saved : x)))
+      // The paid orders with this dish are flagged (or no longer are).
+      setQueue(await fetchQueue(token, vendor.id))
     } catch (err) {
       setError(message(err))
     }
@@ -114,6 +116,7 @@ export default function StaffPanel({ token }: Props) {
             <p className="ticket-desc">
               {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location}
             </p>
+            {o.soldOut.length > 0 && <p className="late">Esgotado: {o.soldOut.join(', ')}</p>}
             {o.status === 'PAID' && (
               <button type="button" onClick={() => ready(o)} aria-label={`Pronto #${o.id}`}>
                 Marcar como pronto

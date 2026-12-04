@@ -90,6 +90,7 @@ describe('StaffPanel queue (US4.1, US4.2)', () => {
     createdAt: '2026-11-24T10:50:00Z',
     readyAt: null,
     courierId: null,
+    soldOut: [],
   }
 
   it('shows the queue and marks an order ready', async () => {
@@ -111,6 +112,43 @@ describe('StaffPanel queue (US4.1, US4.2)', () => {
   })
 })
 
+describe('StaffPanel sold-out orders (US2.2)', () => {
+  it('flags the paid orders that have the dish just marked as sold out', async () => {
+    let soldOut: string[] = []
+    mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () =>
+        Response.json([
+          {
+            id: 101,
+            status: 'PAID',
+            lines: [{ productId: 20, productName: 'Francesinha', unitPrice: 4.5, quantity: 1 }],
+            location: 'Edifício 4 — DETI, 4.2.15',
+            deliverAt: '2026-11-24T13:05:00Z',
+            createdAt: '2026-11-24T10:50:00Z',
+            readyAt: null,
+            courierId: null,
+            soldOut,
+          },
+        ]),
+      'PUT /api/vendors/2/products/20/sold-out': () => {
+        soldOut = ['Francesinha']
+        return Response.json({ ...products[0], available: false })
+      },
+    })
+    const user = userEvent.setup()
+
+    render(<StaffPanel token="t" />)
+    const queue = await screen.findByRole('list', { name: 'Fila de pedidos' })
+    await within(queue).findByText(/1× Francesinha/)
+    expect(within(queue).queryByText(/Esgotado/)).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('checkbox', { name: 'Francesinha esgotado' }))
+
+    expect(await within(queue).findByText('Esgotado: Francesinha')).toBeInTheDocument()
+  })
+})
+
 describe('StaffPanel pickup (US4.3)', () => {
   it('reads the courier QR to hand over the bag', async () => {
     const assigned = {
@@ -122,6 +160,7 @@ describe('StaffPanel pickup (US4.3)', () => {
       createdAt: '2026-11-24T10:50:00Z',
       readyAt: '2026-11-24T12:50:00Z',
       courierId: 6,
+      soldOut: [],
     }
     const fetchMock = mockApi({
       'GET /api/vendors/mine': () => Response.json([vendors[0]]),

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.OrderRules;
@@ -105,6 +106,19 @@ public class OrderService {
         requireStaff(staffId, vendorId);
         return orders.findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(vendorId,
                 List.of(OrderStatus.PAID, OrderStatus.READY, OrderStatus.ASSIGNED));
+    }
+
+    /** US2.2: names of the dishes of a paid order, still to prepare, that sold out meanwhile. */
+    @Transactional(readOnly = true)
+    public List<String> soldOutIn(Order o) {
+        if (o.getStatus() != OrderStatus.PAID) {
+            return List.of();
+        }
+        Set<Long> soldOut = catalog.soldOutProducts(o.getVendorId());
+        return o.getLines().stream()
+                .filter(l -> soldOut.contains(l.productId()))
+                .map(OrderLine::productName)
+                .toList();
     }
 
     /** US4.2: the staff marks an order ready, so couriers can take it. */

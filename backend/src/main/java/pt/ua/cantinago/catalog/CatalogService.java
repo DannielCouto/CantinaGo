@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.catalog.domain.Product;
@@ -64,6 +66,15 @@ public class CatalogService {
                 .orElseThrow(() -> new ProductNotFoundException(productId));
         p.setSoldOut(soldOut);
         return p;
+    }
+
+    /** US2.2: ids of the products of a point of sale that are sold out. */
+    @Transactional(readOnly = true)
+    public Set<Long> soldOutProducts(long vendorId) {
+        return products.findByVendorIdOrderByName(vendorId).stream()
+                .filter(Product::isSoldOut)
+                .map(Product::getId)
+                .collect(Collectors.toSet());
     }
 
     /** The points of sale where a staff member works. */

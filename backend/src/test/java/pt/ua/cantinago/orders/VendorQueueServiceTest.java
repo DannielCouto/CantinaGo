@@ -66,6 +66,29 @@ class VendorQueueServiceTest {
         assertThat(service.queue(FERNANDA, 2L)).containsExactly(o);
     }
 
+    /** US2.2: a paid order with a dish that sold out meanwhile is flagged. */
+    @Test
+    void aPaidOrderWithASoldOutDishIsFlagged() {
+        when(catalog.soldOutProducts(2L)).thenReturn(Set.of(20L));
+
+        assertThat(service.soldOutIn(stored(OrderStatus.PAID))).containsExactly("Francesinha");
+    }
+
+    @Test
+    void aPaidOrderWithoutSoldOutDishesIsNotFlagged() {
+        when(catalog.soldOutProducts(2L)).thenReturn(Set.of(21L));
+
+        assertThat(service.soldOutIn(stored(OrderStatus.PAID))).isEmpty();
+    }
+
+    /** Once ready, the dish was already cooked: selling out changes nothing. */
+    @Test
+    void anOrderAlreadyPreparedIsNotFlagged() {
+        when(catalog.soldOutProducts(2L)).thenReturn(Set.of(20L));
+
+        assertThat(service.soldOutIn(stored(OrderStatus.READY))).isEmpty();
+    }
+
     @Test
     void onlyItsStaffSeesTheQueue() {
         assertThatThrownBy(() -> service.queue(10L, 2L)).isInstanceOf(NotStaffOfVendorException.class);
