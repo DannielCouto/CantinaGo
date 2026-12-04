@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DeliveriesPanel from './DeliveriesPanel'
@@ -71,6 +71,39 @@ describe('DeliveriesPanel (US6.1, US3.7, US9.1)', () => {
     await user.click(within(card).getByRole('button', { name: 'Aceitar' }))
 
     expect(await screen.findByRole('img', { name: 'QR de recolha do pedido 101' })).toBeInTheDocument()
+  })
+
+  it('keeps a taken order when an older list request answers after the accept', async () => {
+    let answerFirstList: () => void = () => {}
+    const firstListHeld = new Promise<void>((resolve) => (answerFirstList = resolve))
+    let listCalls = 0
+    mockApi({
+      ...base,
+      'GET /api/deliveries': () => {
+        listCalls += 1
+        return Response.json([])
+      },
+      'POST /api/deliveries/offer': () => Response.json(offer),
+      'POST /api/deliveries/101/accept': () => Response.json(assigned),
+    })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const response = await realFetch(url, init)
+      // Hold the list requested on mount until the accept has answered.
+      if (url === '/api/deliveries' && listCalls === 1) await firstListHeld
+      if (url.endsWith('/accept')) setTimeout(answerFirstList, 0)
+      return response
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+    const card = await screen.findByRole('region', { name: 'Proposta' })
+    await user.click(within(card).getByRole('button', { name: 'Aceitar' }))
+    await screen.findByRole('img', { name: 'QR de recolha do pedido 101' })
+    await act(() => firstListHeld)
+
+    expect(screen.getByRole('img', { name: 'QR de recolha do pedido 101' })).toBeInTheDocument()
   })
 
   it('says why an order cannot be taken (BR8)', async () => {

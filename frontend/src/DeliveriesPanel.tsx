@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   acceptOffer,
   deliverOrder,
@@ -36,26 +36,30 @@ export default function DeliveriesPanel({ token }: Props) {
   const [now, setNow] = useState(() => Date.now())
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Bumped on every local change to the orders; a list asked for before it is stale.
+  const listVersion = useRef(0)
 
-  const refresh = useCallback(
-    () =>
-      Promise.all([fetchCarrying(token), fetchEarnings(token)]).then(([list, e]) => {
-        setCarrying(list)
-        setEarnings(e)
-      }),
-    [token],
-  )
+  const refresh = useCallback(() => {
+    const version = listVersion.current
+    return Promise.all([fetchCarrying(token), fetchEarnings(token)]).then(([list, e]) => {
+      if (version !== listVersion.current) return
+      setCarrying(list)
+      setEarnings(e)
+    })
+  }, [token])
 
   useEffect(() => {
     let active = true
-    const load = () =>
-      Promise.all([fetchCarrying(token), fetchEarnings(token)])
+    const load = () => {
+      const version = listVersion.current
+      return Promise.all([fetchCarrying(token), fetchEarnings(token)])
         .then(([list, e]) => {
-          if (!active) return
+          if (!active || version !== listVersion.current) return
           setCarrying(list)
           setEarnings(e)
         })
         .catch(() => undefined)
+    }
     load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
@@ -91,6 +95,7 @@ export default function DeliveriesPanel({ token }: Props) {
   const accept = (o: Offer) =>
     run(async () => {
       const order = await acceptOffer(token, o.orderId)
+      listVersion.current += 1
       setOffer(null)
       setCarrying((list) => [...list.filter((x) => x.id !== order.id), order])
     })
@@ -102,6 +107,7 @@ export default function DeliveriesPanel({ token }: Props) {
   const deliver = (o: CourierOrder) =>
     run(async () => {
       await deliverOrder(token, o.id, codes[o.id] ?? '')
+      listVersion.current += 1
       setCarrying((list) => list.filter((x) => x.id !== o.id))
       setStatus(`Pedido ${o.id} entregue. Ganhaste ${euros(o.fee + o.tip)}.`)
       await refresh().catch(() => undefined)

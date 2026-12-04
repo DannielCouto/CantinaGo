@@ -22,7 +22,8 @@ export default function PickupQr({ orderId, token }: Props) {
 
   return (
     <figure className="qr">
-      {src ? <img src={src} alt={`QR de recolha do pedido ${orderId}`} width={160} height={160} /> : <span role="img" aria-label={`QR de recolha do pedido ${orderId}`} />}
+      {/* One element throughout: the src arrives once the QR is drawn, without swapping nodes. */}
+      <img src={src ?? undefined} alt={`QR de recolha do pedido ${orderId}`} width={160} height={160} />
       <figcaption className="muted">Mostra no balcão · {token}</figcaption>
     </figure>
   )
