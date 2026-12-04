@@ -95,6 +95,12 @@ public class CourierApplicationSteps {
         assertThat(users.findByEmailIgnoreCase(email).orElseThrow().getRoles()).contains(Role.valueOf(role));
     }
 
+    /** The courier endpoints let them in; the answer itself (an offer or none) depends on the fleet. */
+    @Entao("o pedido não é recusado por falta de permissão")
+    public void notForbidden() {
+        assertThat(api.lastStatus().value()).isNotIn(401, 403);
+    }
+
     @Entao("a candidatura está {string} com o motivo {string}")
     public void applicationIs(String status, String reason) {
         assertThat(api.lastStatus().value()).isEqualTo(200);
