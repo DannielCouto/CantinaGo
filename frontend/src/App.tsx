@@ -118,7 +118,7 @@ export default function App() {
         {session && space === 'customer' && (
           <>
             {!session.user.roles.includes('COURIER') && (
-              <CourierApplicationCard token={session.token} onApproved={() => void applicationApproved().catch(() => undefined)} />
+              <CourierApplicationCard token={session.token} onApproved={applicationApproved} />
             )}
             <CustomerPanel token={session.token} />
           </>

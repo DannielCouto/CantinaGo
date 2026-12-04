@@ -3,8 +3,8 @@ import { applyAsCourier, fetchMyApplication, type CourierApplication } from './a
 
 interface Props {
   token: string
-  /** Called once when the service manager approves the application. */
-  onApproved: () => void
+  /** Called once when the service manager approves the application; a rejection offers a retry. */
+  onApproved: () => Promise<void>
 }
 
 const REFRESH_MS = 5000
@@ -54,12 +54,22 @@ export default function CourierApplicationCard({ token, onApproved }: Props) {
     }
   }, [token, status])
 
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const notified = useRef(false)
-  useEffect(() => {
-    if (status !== 'APPROVED' || notified.current) return
+
+  function notifyApproved() {
     notified.current = true
-    onApproved()
-  }, [status, onApproved])
+    setRefreshFailed(false)
+    onApproved().catch(() => {
+      notified.current = false
+      setRefreshFailed(true)
+    })
+  }
+
+  // The guards keep it to one call per approval, however often the effect runs.
+  useEffect(() => {
+    if (status === 'APPROVED' && !notified.current && !refreshFailed) notifyApproved()
+  })
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -73,7 +83,27 @@ export default function CourierApplicationCard({ token, onApproved }: Props) {
     }
   }
 
-  if (!loaded || status === 'APPROVED') return null
+  if (!loaded) return null
+
+  if (status === 'APPROVED') {
+    return (
+      <section aria-label="Quero ser estafeta" className="panel">
+        <h2>Quero ser estafeta</h2>
+        {refreshFailed ? (
+          <>
+            <p role="alert" className="error">
+              Candidatura aprovada, mas não foi possível atualizar a sessão.
+            </p>
+            <button type="button" className="secondary" onClick={notifyApproved}>
+              Tentar outra vez
+            </button>
+          </>
+        ) : (
+          <p className="ok">Candidatura aprovada. A preparar o espaço do estafeta…</p>
+        )}
+      </section>
+    )
+  }
 
   const showForm = !application || reapplying
 

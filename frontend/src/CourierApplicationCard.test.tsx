@@ -35,7 +35,7 @@ describe('CourierApplicationCard (US1.2)', () => {
   it('shows the form when the user never applied', async () => {
     mockApi({ 'GET /api/courier-applications/mine': () => new Response(null, { status: 204 }) })
 
-    render(<CourierApplicationCard token="t" onApproved={() => {}} />)
+    render(<CourierApplicationCard token="t" onApproved={async () => {}} />)
 
     expect(await screen.findByLabelText('Número de estudante')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Candidatar-me' })).toBeInTheDocument()
@@ -48,7 +48,7 @@ describe('CourierApplicationCard (US1.2)', () => {
     })
     const user = userEvent.setup()
 
-    render(<CourierApplicationCard token="t" onApproved={() => {}} />)
+    render(<CourierApplicationCard token="t" onApproved={async () => {}} />)
     await user.type(await screen.findByLabelText('Número de estudante'), '104512')
     await user.click(screen.getByRole('button', { name: 'Candidatar-me' }))
 
@@ -65,7 +65,7 @@ describe('CourierApplicationCard (US1.2)', () => {
     })
     const user = userEvent.setup()
 
-    render(<CourierApplicationCard token="t" onApproved={() => {}} />)
+    render(<CourierApplicationCard token="t" onApproved={async () => {}} />)
     await user.type(await screen.findByLabelText('Número de estudante'), '1234')
     await user.click(screen.getByRole('button', { name: 'Candidatar-me' }))
 
@@ -79,7 +79,7 @@ describe('CourierApplicationCard (US1.2)', () => {
     })
     const user = userEvent.setup()
 
-    render(<CourierApplicationCard token="t" onApproved={() => {}} />)
+    render(<CourierApplicationCard token="t" onApproved={async () => {}} />)
 
     expect(await screen.findByText('Recusada: Sem formação')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Candidatar-me outra vez' }))
@@ -90,7 +90,7 @@ describe('CourierApplicationCard (US1.2)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let status = 'PENDING'
     mockApi({ 'GET /api/courier-applications/mine': () => Response.json({ ...pending, status }) })
-    const onApproved = vi.fn()
+    const onApproved = vi.fn(async () => {})
 
     render(<CourierApplicationCard token="t" onApproved={onApproved} />)
     await screen.findByText(/Candidatura pendente/)
@@ -99,5 +99,18 @@ describe('CourierApplicationCard (US1.2)', () => {
     await act(() => vi.advanceTimersByTimeAsync(5000))
 
     expect(onApproved).toHaveBeenCalledTimes(1)
+  })
+
+  it('says when the session could not be updated and lets the user try again', async () => {
+    mockApi({ 'GET /api/courier-applications/mine': () => Response.json({ ...pending, status: 'APPROVED' }) })
+    const onApproved = vi.fn().mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(undefined)
+    const user = userEvent.setup()
+
+    render(<CourierApplicationCard token="t" onApproved={onApproved} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Candidatura aprovada, mas não foi possível atualizar a sessão.')
+    await user.click(screen.getByRole('button', { name: 'Tentar outra vez' }))
+    expect(onApproved).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
