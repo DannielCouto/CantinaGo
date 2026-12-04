@@ -25,6 +25,13 @@ Funcionalidade: Gerir os pedidos no ponto de venda
     Quando marca o pedido de "Inês" como pronto
     Então o pedido de "Inês" fica "pronto"
 
+  Cenário: Os estafetas são avisados de um pedido pronto
+    Dado que o estafeta "Tiago" tem em uso uma e-bike do tipo "normal"
+    E que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
+    Então o estafeta "Tiago" é avisado de 0 pedidos prontos
+    Quando "fernanda@ua.test" entra na aplicação e marca o pedido de "Inês" como pronto
+    Então o estafeta "Tiago" é avisado de 1 pedido pronto
+
   Cenário: O staff de outro ponto de venda não marca o pedido
     Dado que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
     E que "staff5@ua.test" entrou na aplicação

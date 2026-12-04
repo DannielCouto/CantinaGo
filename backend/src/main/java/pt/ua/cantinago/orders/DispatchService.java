@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.OrderRules;
@@ -55,13 +56,34 @@ public class DispatchService {
         if (mine.isPresent()) {
             return mine;
         }
-        Set<Long> taken = active.stream().map(Proposal::getOrderId).collect(Collectors.toSet());
         Duration limit = Duration.ofSeconds(rules.current().acceptSeconds());
-        return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
-                .filter(o -> !taken.contains(o.getId()))
-                .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED))
+        return openTo(courierId, active)
                 .findFirst()
                 .map(o -> proposals.save(Proposal.of(o.getId(), courierId, now, limit)));
+    }
+
+    /**
+     * US4.2: how many ready orders the courier could be offered, so they are told without one being
+     * proposed (and held for the BR17 time limit). None without a bike in use (BR8).
+     */
+    @Transactional(readOnly = true)
+    public int waiting(long courierId) {
+        if (bikes.typeInUse(courierId).isEmpty()) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        List<Proposal> active = proposals.findByStatus(ProposalStatus.ACTIVE).stream()
+                .filter(p -> !p.isExpiredAt(now))
+                .toList();
+        return (int) openTo(courierId, active).count();
+    }
+
+    /** Ready orders, soonest first, neither proposed to anyone nor refused by this courier. */
+    private Stream<Order> openTo(long courierId, List<Proposal> active) {
+        Set<Long> taken = active.stream().map(Proposal::getOrderId).collect(Collectors.toSet());
+        return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
+                .filter(o -> !taken.contains(o.getId()))
+                .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED));
     }
 
     /** US6.1: accept within the time limit (BR17), with a bike in use and room on it (BR8). */

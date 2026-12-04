@@ -40,6 +40,7 @@ function mockApi(routes: Record<string, Handler>) {
 const base: Record<string, Handler> = {
   'GET /api/deliveries': () => Response.json([]),
   'GET /api/earnings': () => Response.json(earnings),
+  'GET /api/deliveries/waiting': () => Response.json({ count: 0 }),
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -78,6 +79,24 @@ describe('DeliveriesPanel (US6.1, US3.7, US9.1)', () => {
     expect(second).toHaveTextContent('#98 · Bar da Biblioteca')
     expect(second).toHaveTextContent('2,50 €')
     expect(second).not.toHaveTextContent('gorjeta')
+  })
+
+  it('tells the courier when an order becomes ready (US4.2)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let count = 0
+      mockApi({ ...base, 'GET /api/deliveries/waiting': () => Response.json({ count }) })
+
+      render(<DeliveriesPanel token="t" />)
+      await screen.findByRole('list', { name: 'Ganhos' })
+      expect(screen.queryByText(/pronto para recolher/)).not.toBeInTheDocument()
+      count = 1
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+
+      expect(await screen.findByText('Há 1 pedido pronto para recolher.')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('takes an offer and shows the pickup QR', async () => {

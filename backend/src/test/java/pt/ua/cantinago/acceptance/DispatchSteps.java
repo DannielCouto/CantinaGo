@@ -65,6 +65,14 @@ public class DispatchSteps {
         post("/api/deliveries/{id}/accept", orders.get(name), null);
     }
 
+    @Entao("o estafeta {string} é avisado de {int} pedido(s) pronto(s)")
+    public void toldOfReadyOrders(String courier, int count) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> waiting = api.asCurrent(api.client().get().uri("/api/deliveries/waiting"))
+                .retrieve().body(Api.MAP);
+        assertThat(waiting).containsEntry("count", count);
+    }
+
     @Entao("o pedido {string} é-lhe atribuído")
     public void assigned(String name) {
         assertThat(api.lastStatus().value()).isEqualTo(200);

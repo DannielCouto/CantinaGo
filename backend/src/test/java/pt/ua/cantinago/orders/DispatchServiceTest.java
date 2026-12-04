@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -98,6 +100,39 @@ class DispatchServiceTest {
         when(bikes.typeInUse(TIAGO)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> dispatch.offer(TIAGO)).isInstanceOf(CannotTakeOrderException.class);
+    }
+
+    /** US4.2: couriers are told when an order is ready, without one being proposed to them. */
+    @Test
+    void aReadyOrderIsWaitingForTheCourier() {
+        assertThat(dispatch.waiting(TIAGO)).isEqualTo(1);
+        verify(proposals, never()).save(any());
+    }
+
+    @Test
+    void nothingIsWaitingWithoutABikeInUse() {
+        when(bikes.typeInUse(TIAGO)).thenReturn(Optional.empty());
+
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+    }
+
+    @Test
+    void anOrderRefusedByTheCourierIsNotWaiting() {
+        when(proposals.existsByOrderIdAndCourierIdAndStatus(101L, TIAGO, ProposalStatus.REFUSED)).thenReturn(true);
+
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+    }
+
+    /** BR17: proposed to someone else, it waits again from the time limit on. */
+    @Test
+    void br17AnOrderProposedToSomeoneElseWaitsOnlyOnceExpired() {
+        when(proposals.findByStatus(ProposalStatus.ACTIVE))
+                .thenReturn(List.of(Proposal.of(101L, 15L, NOW, Duration.ofSeconds(60))));
+
+        clock.advance(Duration.ofSeconds(59));
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(dispatch.waiting(TIAGO)).isEqualTo(1);
     }
 
     @Test

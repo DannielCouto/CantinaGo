@@ -141,6 +141,13 @@ public class OrderSteps {
         api.remember(res.getStatusCode(), null);
     }
 
+    @Quando("{string} entra na aplicação e marca o pedido de {string} como pronto")
+    public void logsInAndMarksReady(String email, String name) {
+        api.login(email);
+        marksReady(name);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
     @E("o pedido de {string} está pronto")
     public void isReady(String name) {
         jdbc.update("UPDATE orders SET status = 'READY', ready_at = now() WHERE id = ?", orderOf.get(name));

@@ -416,6 +416,11 @@ export async function requestOffer(token: string): Promise<Offer | null> {
   return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
 }
 
+/** US4.2: how many ready orders the courier can ask for. */
+export async function fetchWaiting(token: string): Promise<number> {
+  return (await request<{ count: number }>('/api/deliveries/waiting', { token })).count
+}
+
 export function acceptOffer(token: string, orderId: number): Promise<CourierOrder> {
   return request<CourierOrder>(`/api/deliveries/${orderId}/accept`, { method: 'POST', token })
 }
