@@ -7,10 +7,8 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import pt.ua.cantinago.backoffice.DeliveryStats;
-import pt.ua.cantinago.orders.domain.Order;
-import pt.ua.cantinago.orders.domain.OrderFixtures;
+import pt.ua.cantinago.orders.domain.DeliveryTimes;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
 
@@ -24,15 +22,12 @@ class OrderDeliveryStatsTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final OrderDeliveryStats stats = new OrderDeliveryStats(orders);
 
-    private static Order delivered(Instant readyAt, Instant deliveredAt) {
-        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
-        ReflectionTestUtils.setField(o, "readyAt", readyAt);
-        ReflectionTestUtils.setField(o, "deliveredAt", deliveredAt);
-        return o;
+    private static DeliveryTimes delivered(Instant readyAt, Instant deliveredAt) {
+        return new DeliveryTimes(readyAt, deliveredAt);
     }
 
-    private void deliveredInPeriod(Order... delivered) {
-        when(orders.findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(FROM, TO)).thenReturn(List.of(delivered));
+    private void deliveredInPeriod(DeliveryTimes... delivered) {
+        when(orders.findDeliveryTimes(FROM, TO)).thenReturn(List.of(delivered));
     }
 
     @Test

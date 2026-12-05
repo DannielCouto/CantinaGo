@@ -70,6 +70,20 @@ public class KpiTestData {
         return rentals.save(r);
     }
 
+    /** A use of e-bike {@code code} by Rui, cancelled at no cost at {@code end} (US7.2). */
+    public Rental cancelledRental(String code, Instant start, Instant end) {
+        long ebikeId = ebikes.findByCode(code).orElseThrow().getId();
+        Rental r = new Rental(userId("rui@ua.test"), ebikeId, code, stationOf(ebikeId), start, 120);
+        r.cancel(end);
+        return rentals.save(r);
+    }
+
+    /** A use of e-bike {@code code} by Inês that is still running. */
+    public Rental activeRental(String code, Instant start) {
+        long ebikeId = ebikes.findByCode(code).orElseThrow().getId();
+        return rentals.save(new Rental(userId("ines@ua.test"), ebikeId, code, stationOf(ebikeId), start, 120));
+    }
+
     /** A ticket on e-bike {@code code} opened and closed at the given times (SLA 24 h normal, 4 h critical). */
     public Ticket closedTicket(String code, Severity severity, Instant openedAt, Instant closedAt) {
         long ebikeId = ebikes.findByCode(code).orElseThrow().getId();

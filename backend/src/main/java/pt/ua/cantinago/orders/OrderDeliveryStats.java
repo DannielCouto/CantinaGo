@@ -7,7 +7,7 @@ import java.util.OptionalDouble;
 import org.springframework.stereotype.Component;
 import pt.ua.cantinago.backoffice.DeliveryStats;
 import pt.ua.cantinago.backoffice.DeliveryStatsSource;
-import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.DeliveryTimes;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
 
@@ -28,10 +28,10 @@ public class OrderDeliveryStats implements DeliveryStatsSource {
 
     @Override
     public DeliveryStats deliveryStats(Instant from, Instant to) {
-        List<Order> delivered = orders.findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(from, to);
+        List<DeliveryTimes> delivered = orders.findDeliveryTimes(from, to);
         OptionalDouble average = delivered.stream()
-                .filter(o -> o.getReadyAt() != null)
-                .mapToDouble(o -> Duration.between(o.getReadyAt(), o.getDeliveredAt()).toSeconds() / 60.0)
+                .filter(d -> d.readyAt() != null)
+                .mapToDouble(d -> Duration.between(d.readyAt(), d.deliveredAt()).toSeconds() / 60.0)
                 .average();
         return new DeliveryStats(delivered.size(), average.isPresent() ? average.getAsDouble() : null,
                 orders.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(from, to),

@@ -1,7 +1,9 @@
 package pt.ua.cantinago.backoffice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import org.junit.jupiter.api.AfterEach;
@@ -90,5 +92,31 @@ class KpiIT {
         assertThat(k.fleet().lateTickets()).extracting(LateTicket::ebikeCode).containsExactly("EB-02");
         assertThat(k.fleet().ebikes()).isPositive();
         assertThat(k.fleet().availableNow()).isLessThan(k.fleet().ebikes());
+    }
+
+    @Test
+    void usesAreClippedToTheMonthAndCancelledOnesLeftOut() {
+        data.rental("EB-01", at("2026-10-31T23:40:00Z"), at("2026-11-01T00:20:00Z"));
+        data.rental("EB-02", at("2026-11-10T10:00:00Z"), at("2026-11-10T10:30:00Z"));
+        data.cancelledRental("EB-03", at("2026-11-11T10:00:00Z"), at("2026-11-11T12:00:00Z"));
+        data.order(OrderStatus.CANCELLED, at("2026-10-31T22:00:00Z"), null, null);
+
+        Kpis k = kpis.kpis(YearMonth.of(2026, 11));
+
+        assertThat(k.fleet().rentals()).isEqualTo(1);
+        assertThat(k.fleet().utilisation()).isCloseTo(50.0 / (k.fleet().ebikes() * 43_200.0), within(1e-12));
+        assertThat(k.service().cancelled()).isZero();
+        assertThat(k.service().ordersCreated()).isZero();
+    }
+
+    @Test
+    void aUseStillRunningCountsUpToNow() {
+        Instant start = Instant.now().minus(Duration.ofMinutes(40));
+        data.activeRental("EB-01", start);
+
+        Kpis k = kpis.kpis(null);
+
+        double periodMinutes = Duration.between(k.from(), k.to()).toSeconds() / 60.0;
+        assertThat(k.fleet().utilisation() * k.fleet().ebikes() * periodMinutes).isCloseTo(40.0, within(1.0));
     }
 }

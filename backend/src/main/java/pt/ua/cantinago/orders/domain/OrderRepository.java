@@ -28,8 +28,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** US4.1: by pickup time; same time, by creation. */
     List<Order> findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(long vendorId, List<OrderStatus> statuses);
 
-    /** US11.1: orders delivered in {@code [from, to)}. */
-    List<Order> findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(Instant from, Instant to);
+    /** US11.1: ready and delivery times of the orders delivered in {@code [from, to)}, in one query. */
+    @Query("select new pt.ua.cantinago.orders.domain.DeliveryTimes(o.readyAt, o.deliveredAt) from Order o"
+            + " where o.deliveredAt >= :from and o.deliveredAt < :to")
+    List<DeliveryTimes> findDeliveryTimes(Instant from, Instant to);
 
     /** US11.1: orders created in {@code [from, to)}. */
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
