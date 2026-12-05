@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,25 @@ class AccountServiceTest {
 
         assertThat(login.token()).isEqualTo("signed-token");
         assertThat(login.user()).isSameAs(tiago);
+    }
+
+    @Test
+    void refreshIssuesTokenWithCurrentRolesAndTheSameLoginTime() {
+        Instant loggedIn = Instant.parse("2026-12-05T08:00:00Z");
+        when(users.findById(7L)).thenReturn(Optional.of(tiago));
+        when(tokens.refresh(tiago, loggedIn)).thenReturn("signed-token");
+
+        AccountService.Login login = accounts.refresh(7L, loggedIn);
+
+        assertThat(login.token()).isEqualTo("signed-token");
+        assertThat(login.user()).isSameAs(tiago);
+    }
+
+    @Test
+    void refreshForUnknownUserFails() {
+        when(users.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accounts.refresh(99L, Instant.EPOCH)).isInstanceOf(UserNotFoundException.class);
     }
 
     @Test

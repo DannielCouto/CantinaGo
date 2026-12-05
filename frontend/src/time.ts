@@ -18,6 +18,15 @@ export function dayHourMinute(iso: string): string {
   return DATE_TIME.format(new Date(iso))
 }
 
+const LISBON_MONTH = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit' })
+
+/** The month `now` falls in on the Lisbon calendar, as `yyyy-MM` (the KPI API's months). */
+export function lisbonMonth(now: Date): string {
+  const parts = LISBON_MONTH.formatToParts(now)
+  const part = (type: string) => parts.find((p) => p.type === type)?.value
+  return `${part('year')}-${part('month')}`
+}
+
 const WEEKDAY = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit' })
 
 function pad(n: number): string {

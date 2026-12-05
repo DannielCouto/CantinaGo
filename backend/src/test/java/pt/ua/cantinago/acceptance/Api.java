@@ -48,6 +48,11 @@ public class Api {
         return current == null ? spec : spec.header("Authorization", "Bearer " + tokens.get(current));
     }
 
+    /** The email of the user logged in last, or null before any login. */
+    public String currentEmail() {
+        return current;
+    }
+
     public String currentToken() {
         return tokens.get(current);
     }
