@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestDelivery } from './time'
+import { lisbonMonth, suggestDelivery } from './time'
 
 const crasto = [
   { opensAt: '11:30:00', closesAt: '14:30:00' },
@@ -20,5 +20,17 @@ describe('suggestDelivery (BR15, BR16)', () => {
     ['another day: when it opens', '2026-12-04T20:30', '2026-12-07', '2026-12-07T11:30'],
   ])('%s', (_, now, day, expected) => {
     expect(suggestDelivery(crasto, day, new Date(now))).toBe(expected)
+  })
+})
+
+describe('lisbonMonth', () => {
+  it.each([
+    ['mid-month', '2026-12-05T10:00:00Z', '2026-12'],
+    ['winter: Lisbon is on UTC, still the old month at 23:59', '2026-11-30T23:59:00Z', '2026-11'],
+    ['summer: Lisbon is UTC+1, already the new month at 23:30 UTC', '2026-06-30T23:30:00Z', '2026-07'],
+    ['new year in Lisbon', '2026-12-31T23:59:59Z', '2026-12'],
+    ['first second of the year', '2027-01-01T00:00:00Z', '2027-01'],
+  ])('%s', (_, now, month) => {
+    expect(lisbonMonth(new Date(now))).toBe(month)
   })
 })

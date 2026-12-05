@@ -38,3 +38,4 @@ cantinago:
   security:
     jwt-secret: ${JWT_SECRET:}
     token-ttl: ${TOKEN_TTL:8h}
+    session-max-age: ${SESSION_MAX_AGE:12h}

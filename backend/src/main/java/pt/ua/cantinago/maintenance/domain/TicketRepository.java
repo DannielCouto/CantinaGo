@@ -1,5 +1,6 @@
 package pt.ua.cantinago.maintenance.domain;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,4 +17,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByStatusNotOrderBySlaDeadline(TicketStatus status);
 
     List<Ticket> findByTechnicianIdAndStatusOrderBySlaDeadline(long technicianId, TicketStatus status);
+
+    /** US11.3: tickets closed in {@code [from, to)}. */
+    List<Ticket> findByClosedAtGreaterThanEqualAndClosedAtLessThan(Instant from, Instant to);
 }

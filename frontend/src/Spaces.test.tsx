@@ -134,6 +134,86 @@ describe('Spaces (SCRUM-574)', () => {
     expect(screen.queryByRole('region', { name: 'Problemas reportados' }) !== null).toBe(shown)
   })
 
+  it('shows the service manager the KPIs (SCRUM-585)', async () => {
+    logIn('Marta Ribeiro', ['MANAGER'])
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: 'Indicadores' })).toBeInTheDocument()
+  })
+
+  it('does not show the KPIs to the fleet operator (SCRUM-585)', () => {
+    logIn('Sofia Martins', ['OPERATOR'])
+
+    render(<App />)
+
+    expect(bikes()).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Indicadores' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a newly approved courier in the customer space and offers the courier one (SCRUM-30)', async () => {
+    logIn('Inês Carvalho', ['CUSTOMER'])
+    const approved = { id: 12, userId: 6, name: 'Inês Carvalho', email: 'someone@ua.test', studentNumber: '104512',
+      status: 'APPROVED', appliedAt: '2026-12-05T10:00:00Z', decidedAt: '2026-12-05T11:00:00Z', rejectionReason: null }
+    const refreshed = { token: 't2', user: { id: 6, name: 'Inês Carvalho', email: 'someone@ua.test', roles: ['CUSTOMER', 'COURIER'] } }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/courier-applications/mine') return Response.json(approved)
+        if (url === '/api/auth/refresh' && init?.method === 'POST') return Response.json(refreshed)
+        return ['/api/stations', '/api/vendors', '/api/buildings', '/api/orders'].includes(url)
+          ? Response.json([])
+          : new Response('not found', { status: 404 })
+      }),
+    )
+
+    render(<App />)
+
+    expect(await screen.findByRole('button', { name: 'Mudar de espaço' })).toBeInTheDocument()
+    expect(customerTabs()).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Quero ser estafeta' })).not.toBeInTheDocument()
+  })
+
+  it('stays logged out when the refresh after an approval answers after logout (SCRUM-30)', async () => {
+    logIn('Inês Carvalho', ['CUSTOMER'])
+    const approved = { id: 12, userId: 6, name: 'Inês Carvalho', email: 'someone@ua.test', studentNumber: '104512',
+      status: 'APPROVED', appliedAt: '2026-12-05T10:00:00Z', decidedAt: '2026-12-05T11:00:00Z', rejectionReason: null }
+    const refreshed = { token: 't2', user: { id: 6, name: 'Inês Carvalho', email: 'someone@ua.test', roles: ['CUSTOMER', 'COURIER'] } }
+    let answerRefresh: () => void = () => undefined
+    let refreshAsked = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/courier-applications/mine') return Response.json(approved)
+        if (url === '/api/auth/refresh' && init?.method === 'POST') {
+          refreshAsked = true
+          return new Promise<Response>((resolve) => (answerRefresh = () => resolve(Response.json(refreshed))))
+        }
+        return ['/api/stations', '/api/vendors', '/api/buildings', '/api/orders'].includes(url)
+          ? Response.json([])
+          : new Response('not found', { status: 404 })
+      }),
+    )
+    const user = userEvent.setup()
+
+    render(<App />)
+    await vi.waitFor(() => expect(refreshAsked).toBe(true))
+    await user.click(screen.getByRole('button', { name: 'Sair' }))
+    answerRefresh()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(screen.queryByRole('button', { name: 'Sair' })).not.toBeInTheDocument()
+    expect(localStorage.getItem('cantinago.session')).toBeNull()
+  })
+
+  it('shows the service manager the courier applications to decide (SCRUM-30)', async () => {
+    logIn('Marta Ribeiro', ['MANAGER'])
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: 'Candidaturas a estafeta' })).toBeInTheDocument()
+  })
+
   it.each<Role>(['MANAGER', 'ADMIN'])('shows %s the technical metrics (SCRUM-586)', (role) => {
     logIn('Marta Ribeiro', [role])
 
