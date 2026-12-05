@@ -53,6 +53,7 @@ class VendorQueueServiceTest {
         Order o = pt.ua.cantinago.orders.domain.OrderFixtures.order(status);
         ReflectionTestUtils.setField(o, "id", 101L);
         when(orders.findById(101L)).thenReturn(Optional.of(o));
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
         return o;
     }
 

@@ -832,6 +832,17 @@ button.small {
   margin-bottom: 0.5rem;
 }
 
+.order.reported {
+  border-color: var(--error);
+  border-left-width: 4px;
+}
+
+.order .close-form,
+.order .fault,
+.order > button.small {
+  margin-top: 0.5rem;
+}
+
 .order p {
   margin: 0.25rem 0;
 }

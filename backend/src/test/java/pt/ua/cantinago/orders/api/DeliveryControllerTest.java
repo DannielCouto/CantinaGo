@@ -31,10 +31,12 @@ import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.SecurityConfig;
 import pt.ua.cantinago.accounts.domain.Role;
 import pt.ua.cantinago.accounts.domain.UserAccount;
+import pt.ua.cantinago.orders.AssistanceService;
 import pt.ua.cantinago.orders.CannotTakeOrderException;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
 import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.domain.IncidentKind;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderStatus;
@@ -50,6 +52,9 @@ class DeliveryControllerTest {
 
     @MockitoBean
     private DispatchService dispatch;
+
+    @MockitoBean
+    private AssistanceService assistance;
 
     @MockitoBean
     private OrderService orders;
@@ -166,6 +171,27 @@ class DeliveryControllerTest {
         mvc.perform(post("/api/deliveries/101/deliver").with(tiago())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"1111\"}"))
                 .andExpect(status().isUnprocessableContent());
+    }
+
+    /** SCRUM-62 */
+    @Test
+    void courierReportsAnIncident() throws Exception {
+        Order o = order(OrderStatus.READY);
+        o.assign(6L, OrderFixtures.T);
+        o.reportIncident(6L, IncidentKind.CUSTOMER_ABSENT, "Ninguém abre", OrderFixtures.T);
+        when(assistance.report(6L, 101L, IncidentKind.CUSTOMER_ABSENT, "Ninguém abre")).thenReturn(o);
+
+        mvc.perform(post("/api/deliveries/101/incident").with(tiago()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"CUSTOMER_ABSENT\",\"description\":\"Ninguém abre\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incident.kind").value("CUSTOMER_ABSENT"));
+    }
+
+    @Test
+    void anIncidentNeedsItsKind() throws Exception {
+        mvc.perform(post("/api/deliveries/101/incident").with(tiago()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"x\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

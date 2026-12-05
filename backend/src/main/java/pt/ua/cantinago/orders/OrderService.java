@@ -141,10 +141,13 @@ public class OrderService {
         return o;
     }
 
-    /** US4.3: the staff reads the courier's QR; another order's QR is refused and nothing changes. */
+    /**
+     * US4.3: the staff reads the courier's QR; another order's QR is refused and nothing changes.
+     * Locked, as the assistance may be cancelling the order at the same moment (SCRUM-62).
+     */
     @Transactional
     public Order pickUp(long staffId, long orderId, String token) {
-        Order o = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        Order o = orders.findByIdForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
         requireStaff(staffId, o.getVendorId());
         o.pickUp(token, clock.instant());
         return o;

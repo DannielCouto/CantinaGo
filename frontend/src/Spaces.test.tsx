@@ -121,4 +121,15 @@ describe('Spaces (SCRUM-574)', () => {
     expect(courierTabs()).not.toBeInTheDocument()
     expect(bikes()).toBeInTheDocument()
   })
+
+  it.each<[Role, boolean]>([
+    ['OPERATOR', true],
+    ['MANAGER', false],
+  ])('shows the assistance to %s: %s (SCRUM-62)', (role, shown) => {
+    logIn('Sofia Martins', [role])
+
+    render(<App />)
+
+    expect(screen.queryByRole('region', { name: 'Assistência às entregas' }) !== null).toBe(shown)
+  })
 })

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { onSessionRefused, type Session } from './api'
+import AssistancePanel from './AssistancePanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -20,6 +21,7 @@ function ManagementSpace({ session }: { session: Session }) {
   const manager = user.roles.includes('MANAGER')
   return (
     <>
+      {operator && <AssistancePanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}

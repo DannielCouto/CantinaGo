@@ -434,6 +434,36 @@ export interface CourierOrder {
   fee: number
   tip: number
   pickupToken: string
+  /** What the courier reported to the assistance (SCRUM-62). */
+  incident: Incident | null
+}
+
+export type IncidentKind = 'CUSTOMER_ABSENT' | 'ACCIDENT' | 'OTHER'
+
+export const INCIDENT_LABEL: Record<IncidentKind, string> = {
+  CUSTOMER_ABSENT: 'Cliente ausente',
+  ACCIDENT: 'Acidente',
+  OTHER: 'Outro problema',
+}
+
+export interface Incident {
+  kind: IncidentKind
+  description: string | null
+  reportedAt: string
+}
+
+/** An order in a courier's hands, as the assistance sees it (SCRUM-62). */
+export interface AssistedOrder {
+  id: number
+  vendorName: string
+  status: OrderStatus
+  customerName: string
+  customerEmail: string
+  courierName: string
+  location: string
+  deliverAt: string
+  total: number
+  incident: Incident | null
 }
 
 export interface Earnings {
@@ -466,6 +496,33 @@ export function fetchCarrying(token: string): Promise<CourierOrder[]> {
 
 export function deliverOrder(token: string, orderId: number, code: string): Promise<CourierOrder> {
   return request<CourierOrder>(path`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
+}
+
+export function reportIncident(
+  token: string,
+  orderId: number,
+  kind: IncidentKind,
+  description: string,
+): Promise<CourierOrder> {
+  return request<CourierOrder>(path`/api/deliveries/${orderId}/incident`, {
+    method: 'POST',
+    token,
+    body: { kind, description },
+  })
+}
+
+export function fetchAssisted(token: string): Promise<AssistedOrder[]> {
+  return request<AssistedOrder[]>('/api/assistance/orders', { token })
+}
+
+/** Delivered without the customer's code. */
+export function confirmAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/confirm`, { method: 'POST', token, body: { reason } })
+}
+
+/** Cancelled, with the customer refunded. */
+export function cancelAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
 }
 
 export function fetchEarnings(token: string): Promise<Earnings> {
