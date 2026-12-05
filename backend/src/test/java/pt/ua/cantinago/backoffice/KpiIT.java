@@ -21,6 +21,7 @@ import pt.ua.cantinago.maintenance.domain.Severity;
 import pt.ua.cantinago.maintenance.domain.TicketRepository;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.rentals.domain.Rental;
 import pt.ua.cantinago.rentals.domain.RentalRepository;
 
 /** US11.1 and US11.3: the indicators computed from what is stored in PostgreSQL. */
@@ -107,6 +108,20 @@ class KpiIT {
         assertThat(k.fleet().utilisation()).isCloseTo(50.0 / (k.fleet().ebikes() * 43_200.0), within(1e-12));
         assertThat(k.service().cancelled()).isZero();
         assertThat(k.service().ordersCreated()).isZero();
+    }
+
+    @Test
+    void overlappingUsesAreThoseRunningInsideThePeriodBoundsExcluded() {
+        Instant from = at("2026-11-01T00:00:00Z");
+        Instant to = at("2026-12-01T00:00:00Z");
+        data.rental("EB-01", at("2026-10-31T23:00:00Z"), from);
+        Rental endsJustInside = data.rental("EB-02", at("2026-10-31T23:00:00Z"), from.plusSeconds(1));
+        Rental startsJustInside = data.rental("EB-03", to.minusSeconds(1), at("2026-12-01T01:00:00Z"));
+        data.rental("EB-04", to, at("2026-12-01T01:00:00Z"));
+
+        assertThat(rentals.findOverlapping(from, to))
+                .extracting(Rental::getId)
+                .containsExactlyInAnyOrder(endsJustInside.getId(), startsJustInside.getId());
     }
 
     @Test
