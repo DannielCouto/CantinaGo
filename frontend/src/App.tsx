@@ -5,6 +5,7 @@ import CourierApplicationsPanel from './CourierApplicationsPanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
+import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
 import RulesPanel from './RulesPanel'
@@ -25,6 +26,7 @@ function ManagementSpace({ session }: { session: Session }) {
   return (
     <>
       {manager && <CourierApplicationsPanel token={token} />}
+      {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}

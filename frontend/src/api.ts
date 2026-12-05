@@ -476,6 +476,55 @@ export function pickUpOrder(token: string, orderId: number, pickupToken: string)
   return request<QueuedOrder>(path`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
 }
 
+/** US11.3: uses of the fleet on one day. */
+export interface DailyCount {
+  date: string
+  count: number
+}
+
+/** US11.3, BR9: a maintenance ticket closed after its SLA deadline. */
+export interface LateTicket {
+  id: number
+  ebikeCode: string
+  severity: Severity
+  openedAt: string
+  slaDeadline: string
+  closedAt: string
+}
+
+/** US11.1 and US11.3: the service manager's indicators for a month. Rates are 0–1, null without data. */
+export interface Kpis {
+  month: string
+  from: string
+  to: string
+  service: {
+    deliveries: number
+    averageDeliveryMinutes: number | null
+    ordersCreated: number
+    cancelled: number
+    cancellationRate: number | null
+  }
+  fleet: {
+    ebikes: number
+    availableNow: number
+    availabilityNow: number | null
+    utilisation: number | null
+    rentals: number
+    rentalsPerDay: DailyCount[]
+    ticketsClosed: number
+    ticketsWithinSla: number
+    slaCompliance: number | null
+    averageRepairMinutes: number | null
+    maxRepairMinutes: number | null
+    lateTickets: LateTicket[]
+  }
+}
+
+/** US11.1 and US11.3: the indicators for a month (YYYY-MM). */
+export async function fetchKpis(token: string, month: string): Promise<Kpis> {
+  return request<Kpis>(`/api/kpis?month=${month}`, { token })
+}
+
 export type CourierApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 /** A student's application to be a courier (US1.2), decided by the service manager (US1.3). */
