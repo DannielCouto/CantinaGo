@@ -8,8 +8,16 @@ interface Props {
 
 function message(err: unknown): string {
   if (err instanceof ApiError && err.status === 409) return 'Os pagamentos deste período já foram gerados.'
-  if (err instanceof ApiError && err.status === 400) return err.detail ?? 'Período inválido.'
+  // The start is checked here first, so a 400 left means the period is not over.
+  if (err instanceof ApiError && err.status === 400) return 'Esse período ainda não acabou.'
   return err instanceof Error ? err.message : 'Erro inesperado.'
+}
+
+/** Why the start cannot begin a period, or null: a week starts on a Monday, a month on the 1st. */
+function badStart(period: PayoutPeriod, start: string): string | null {
+  const [y, m, d] = start.split('-').map(Number)
+  if (period === 'MONTH') return d === 1 ? null : 'Um mês começa no dia 1.'
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 1 ? null : 'Uma semana começa à segunda-feira.'
 }
 
 /** US9.3: the manager generates the courier payouts for a week or a month (no money is transferred). */
@@ -38,9 +46,14 @@ export default function PayoutsPanel({ token }: Props) {
 
   async function generate(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setStatus(null)
     setError(null)
+    const bad = badStart(period, start)
+    if (bad) {
+      setError(bad)
+      return
+    }
+    setBusy(true)
     try {
       const run = await generatePayouts(token, period, start)
       setRuns((list) => [run, ...(list ?? [])])

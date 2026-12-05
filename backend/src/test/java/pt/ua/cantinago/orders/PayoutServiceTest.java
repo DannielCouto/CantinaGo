@@ -137,9 +137,21 @@ class PayoutServiceTest {
 
     @Test
     void aCourierSeesTheirOwnPayouts() {
-        when(courierPayouts.findByCourierIdOrderByRunPeriodStartDescIdDesc(TIAGO)).thenReturn(List.of());
+        when(orders.findUnpaidDelivered(any(), any())).thenReturn(List.of(delivered(TIAGO, "1.50", "0.50", "2026-11-03T12:30:00Z")));
+        CourierPayout tiagos = service.generate(PayoutPeriod.Kind.MONTH, NOVEMBER, MARTA).getPayouts().get(0);
+        when(courierPayouts.findByCourierIdOrderByRunPeriodStartDescIdDesc(TIAGO)).thenReturn(List.of(tiagos));
 
-        assertThat(service.mine(TIAGO)).isEmpty();
-        verify(courierPayouts).findByCourierIdOrderByRunPeriodStartDescIdDesc(TIAGO);
+        assertThat(service.mine(TIAGO)).containsExactly(tiagos);
+        assertThat(service.mine(RITA)).isEmpty();
+    }
+
+    /** Review fix: in summer Lisbon is UTC+1, so the week starts at 23:00 UTC the day before. */
+    @Test
+    void summerBoundsAreLisbonMidnights() {
+        when(orders.findUnpaidDelivered(any(), any())).thenReturn(List.of());
+
+        service.generate(PayoutPeriod.Kind.WEEK, LocalDate.parse("2026-07-06"), MARTA);
+
+        verify(orders).findUnpaidDelivered(Instant.parse("2026-07-05T23:00:00Z"), Instant.parse("2026-07-12T23:00:00Z"));
     }
 }

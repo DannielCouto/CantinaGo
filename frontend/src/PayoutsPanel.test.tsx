@@ -111,4 +111,37 @@ describe('PayoutsPanel (US9.3)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Os pagamentos deste período já foram gerados.')
     expect(screen.getAllByRole('table')).toHaveLength(1)
   })
+
+  it('refuses a start that is not a Monday or the 1st, in Portuguese, without asking the server (review fix)', async () => {
+    const fetchMock = mockApi({ 'GET /api/payouts': () => Response.json([]) })
+    const user = userEvent.setup()
+
+    render(<PayoutsPanel token="t" />)
+    await screen.findByText('Ainda não foram gerados pagamentos.')
+    await user.selectOptions(screen.getByLabelText('Período'), 'WEEK')
+    await user.clear(screen.getByLabelText('Início'))
+    await user.type(screen.getByLabelText('Início'), '2026-11-24')
+    await user.click(screen.getByRole('button', { name: 'Gerar pagamentos' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Uma semana começa à segunda-feira.')
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/payouts', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('says in Portuguese that a period still running cannot be paid (review fix)', async () => {
+    mockApi({
+      'GET /api/payouts': () => Response.json([]),
+      'POST /api/payouts': () =>
+        Response.json({ status: 400, detail: 'The period 2026-11-30 – 2026-12-06 is not over yet' }, { status: 400 }),
+    })
+    const user = userEvent.setup()
+
+    render(<PayoutsPanel token="t" />)
+    await screen.findByText('Ainda não foram gerados pagamentos.')
+    await user.selectOptions(screen.getByLabelText('Período'), 'WEEK')
+    await user.clear(screen.getByLabelText('Início'))
+    await user.type(screen.getByLabelText('Início'), '2026-11-30')
+    await user.click(screen.getByRole('button', { name: 'Gerar pagamentos' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esse período ainda não acabou.')
+  })
 })

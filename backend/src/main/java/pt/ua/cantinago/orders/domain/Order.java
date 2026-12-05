@@ -212,7 +212,6 @@ public class Order {
         rating = new Rating(stars, comment, at);
     }
 
-    /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */
     /** US9.3: a delivery is paid once. */
     public void markPaid(long payout) {
         require(OrderStatus.DELIVERED);
@@ -226,6 +225,7 @@ public class Order {
         return payoutId;
     }
 
+    /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */
     public BigDecimal courierEarning() {
         return status == OrderStatus.DELIVERED ? deliveryFee.add(tip) : BigDecimal.ZERO.setScale(2);
     }
