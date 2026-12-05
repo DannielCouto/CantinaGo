@@ -588,6 +588,21 @@ export async function requestOffer(token: string): Promise<Offer | null> {
   return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
 }
 
+/** SCRUM-44: whether the courier gets order offers; {@code changedAt} is null when never switched. */
+export interface Availability {
+  available: boolean
+  changedAt: string | null
+}
+
+export function fetchAvailability(token: string): Promise<Availability> {
+  return request<Availability>('/api/couriers/me/availability', { token })
+}
+
+/** SCRUM-44: switching off also withdraws the order currently proposed to the courier. */
+export function setAvailability(token: string, available: boolean): Promise<Availability> {
+  return request<Availability>('/api/couriers/me/availability', { method: 'PUT', token, body: { available } })
+}
+
 /** US4.2: how many ready orders the courier can ask for. */
 export async function fetchWaiting(token: string): Promise<number> {
   return (await request<{ count: number }>('/api/deliveries/waiting', { token })).count

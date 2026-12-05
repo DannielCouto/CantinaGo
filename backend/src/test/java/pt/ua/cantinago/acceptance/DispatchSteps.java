@@ -99,6 +99,41 @@ public class DispatchSteps {
         assertThat(((Number) res.getBody().get("orderId")).longValue()).isEqualTo(orders.get(name));
     }
 
+    @Quando("o estafeta {string} desliga o estado {string}")
+    public void switchesOff(String courier, String state) {
+        switchAvailability(courier, false);
+    }
+
+    @Dado("que o estafeta {string} desligou o estado {string}")
+    public void switchedOff(String courier, String state) {
+        switchAvailability(courier, false);
+    }
+
+    @Quando("o estafeta {string} liga o estado {string}")
+    public void switchesOn(String courier, String state) {
+        switchAvailability(courier, true);
+    }
+
+    @Entao("não é proposto nenhum pedido ao estafeta {string}")
+    public void noOffer(String courier) {
+        api.login(PEOPLE.get(courier));
+        ResponseEntity<String> res = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().toEntity(String.class);
+        assertThat(res.getStatusCode().value()).isEqualTo(204);
+        Map<String, Object> waiting = api.asCurrent(api.client().get().uri("/api/deliveries/waiting"))
+                .retrieve().body(Api.MAP);
+        assertThat(waiting).containsEntry("count", 0);
+    }
+
+    @Entao("o pedido {string} é proposto ao estafeta {string}")
+    public void isOffered(String name, String courier) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> offer = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().body(Api.MAP);
+        assertThat(offer).isNotNull();
+        assertThat(((Number) offer.get("orderId")).longValue()).isEqualTo(orders.get(name));
+    }
+
     @Quando("passam {int} segundos sem resposta")
     public void secondsPass(int seconds) {
         clock.advance(Duration.ofSeconds(seconds));
@@ -343,11 +378,21 @@ public class DispatchSteps {
         return Map.of("address", "Morada a 1,5 km", "latitude", p[0], "longitude", p[1]);
     }
 
+    /** The courier unlocks the e-bike and switches "disponível" on: ready to be offered orders (SCRUM-44). */
     private void unlock(String courier, String code) {
         api.login(PEOPLE.get(courier));
         ResponseEntity<String> res = api.asCurrent(api.client().post().uri("/api/rentals")
                 .body(Map.of("ebikeCode", code))).retrieve().toEntity(String.class);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
+        switchAvailability(courier, true);
+    }
+
+    private void switchAvailability(String courier, boolean on) {
+        api.login(PEOPLE.get(courier));
+        ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().put().uri("/api/couriers/me/availability")
+                .body(Map.of("available", on))).retrieve().toEntity(Api.MAP);
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        assertThat(res.getBody()).containsEntry("available", on);
     }
 
     private void post(String uri, Object id, Object body) {

@@ -21,6 +21,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import pt.ua.cantinago.backoffice.OrderRules;
 import pt.ua.cantinago.backoffice.OrderRulesService;
 import pt.ua.cantinago.fleet.domain.EBikeType;
+import pt.ua.cantinago.orders.domain.CourierAvailability;
+import pt.ua.cantinago.orders.domain.CourierAvailabilityRepository;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderRepository;
@@ -38,13 +40,16 @@ class DispatchServiceTest {
     private final ProposalRepository proposals = mock(ProposalRepository.class);
     private final CourierBikes bikes = mock(CourierBikes.class);
     private final OrderRulesService rules = mock(OrderRulesService.class);
+    private final CourierAvailabilityRepository availability = mock(CourierAvailabilityRepository.class);
     private final MovableClock clock = new MovableClock(NOW);
     private DispatchService dispatch;
     private Order p101;
 
     @BeforeEach
     void setUp() {
-        dispatch = new DispatchService(orders, proposals, bikes, rules, clock);
+        dispatch = new DispatchService(orders, proposals, bikes, rules, availability, clock);
+        stubAvailability(TIAGO, Optional.of(CourierAvailability.of(TIAGO, true, NOW)));
+        when(availability.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(rules.current()).thenReturn(OrderRules.defaults());
         when(bikes.typeInUse(TIAGO)).thenReturn(Optional.of(EBikeType.NORMAL));
         when(orders.countByCourierIdAndStatusIn(TIAGO, List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP))).thenReturn(0L);
@@ -54,6 +59,12 @@ class DispatchServiceTest {
         when(orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY)).thenReturn(List.of(p101));
         when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of());
         when(proposals.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    /** Both the plain read and the locked read of the courier's availability. */
+    private void stubAvailability(long courierId, Optional<CourierAvailability> a) {
+        when(availability.findById(courierId)).thenReturn(a);
+        when(availability.findByIdForUpdate(courierId)).thenReturn(a);
     }
 
     private Proposal proposedToTiago() {
@@ -194,6 +205,107 @@ class DispatchServiceTest {
         dispatch.refuse(TIAGO, 101L);
 
         assertThat(p.getStatus()).isEqualTo(ProposalStatus.REFUSED);
+    }
+
+    /** SCRUM-44: a courier who switched off is offered nothing. */
+    @Test
+    void unavailableCourierGetsNoOffer() {
+        stubAvailability(TIAGO, Optional.of(CourierAvailability.of(TIAGO, false, NOW)));
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+        verify(proposals, never()).save(any());
+    }
+
+    @Test
+    void unavailableCourierSeesNoWaitingOrders() {
+        stubAvailability(TIAGO, Optional.of(CourierAvailability.of(TIAGO, false, NOW)));
+
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+    }
+
+    /** A courier who never switched on is unavailable: no offer, nothing waiting. */
+    @Test
+    void neverSwitchedCourierIsUnavailable() {
+        stubAvailability(TIAGO, Optional.empty());
+
+        assertThat(dispatch.availability(TIAGO).isAvailable()).isFalse();
+        assertThat(dispatch.availability(TIAGO).getChangedAt()).isNull();
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+    }
+
+    /** Switching off frees the order proposed to the courier for everyone else at once. */
+    @Test
+    void switchingOffWithdrawsTheLiveProposal() {
+        Proposal live = Proposal.of(101L, TIAGO, NOW, Duration.ofSeconds(60));
+        when(proposals.findFirstByCourierIdAndStatus(TIAGO, ProposalStatus.ACTIVE)).thenReturn(Optional.of(live));
+
+        dispatch.setAvailable(TIAGO, false);
+
+        assertThat(live.getStatus()).isEqualTo(ProposalStatus.EXPIRED);
+        long other = 15L;
+        when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of(live));
+        when(bikes.typeInUse(other)).thenReturn(Optional.of(EBikeType.NORMAL));
+        stubAvailability(other, Optional.of(CourierAvailability.of(other, true, NOW)));
+        assertThat(dispatch.offer(other)).get().extracting(Proposal::getOrderId).isEqualTo(101L);
+    }
+
+    /** Switching off does not take away the orders in hand: the courier can still deliver them. */
+    @Test
+    void switchingOffStillLetsTheCourierDeliverWhatTheyCarry() {
+        when(proposals.findFirstByCourierIdAndStatus(TIAGO, ProposalStatus.ACTIVE)).thenReturn(Optional.empty());
+        p101.assign(TIAGO, NOW);
+        p101.pickUp("pickup-token", NOW);
+
+        dispatch.setAvailable(TIAGO, false);
+        Order delivered = dispatch.deliver(TIAGO, 101L, "4821");
+
+        assertThat(delivered.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+    }
+
+    /**
+     * Review fix: offer() and setAvailable() lock the courier's availability row, so a switch-off waits for
+     * an offer being made and then withdraws it, instead of leaving it held for the BR17 time limit.
+     */
+    @Test
+    void offerAndSwitchingLockTheAvailabilityRow() {
+        when(availability.findByIdForUpdate(TIAGO)).thenReturn(Optional.of(CourierAvailability.of(TIAGO, true, NOW)));
+        when(proposals.findFirstByCourierIdAndStatus(TIAGO, ProposalStatus.ACTIVE)).thenReturn(Optional.empty());
+
+        dispatch.offer(TIAGO);
+        dispatch.setAvailable(TIAGO, false);
+
+        verify(availability, org.mockito.Mockito.times(2)).findByIdForUpdate(TIAGO);
+    }
+
+    /** A proposal can never be accepted by a courier who is off. */
+    @Test
+    void anUnavailableCourierCannotAccept() {
+        proposedToTiago();
+        stubAvailability(TIAGO, Optional.of(CourierAvailability.of(TIAGO, false, NOW)));
+
+        assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+        assertThat(p101.getStatus()).isEqualTo(OrderStatus.READY);
+    }
+
+    @Test
+    void switchingOnRecordsTheTime() {
+        stubAvailability(TIAGO, Optional.empty());
+
+        CourierAvailability on = dispatch.setAvailable(TIAGO, true);
+
+        assertThat(on.isAvailable()).isTrue();
+        assertThat(on.getChangedAt()).isEqualTo(NOW);
+        verify(availability).save(on);
+    }
+
+    /** Switching to the state it already has keeps the time it was switched. */
+    @Test
+    void switchingOnAgainKeepsTheFirstTime() {
+        CourierAvailability on = CourierAvailability.of(TIAGO, true, NOW.minusSeconds(600));
+        stubAvailability(TIAGO, Optional.of(on));
+
+        assertThat(dispatch.setAvailable(TIAGO, true).getChangedAt()).isEqualTo(NOW.minusSeconds(600));
     }
 
     private static final class MovableClock extends java.time.Clock {

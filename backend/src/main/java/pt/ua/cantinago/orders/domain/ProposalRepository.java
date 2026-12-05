@@ -10,5 +10,7 @@ public interface ProposalRepository extends JpaRepository<Proposal, Long> {
 
     Optional<Proposal> findFirstByOrderIdAndCourierIdAndStatus(long orderId, long courierId, ProposalStatus status);
 
+    Optional<Proposal> findFirstByCourierIdAndStatus(long courierId, ProposalStatus status);
+
     boolean existsByOrderIdAndCourierIdAndStatus(long orderId, long courierId, ProposalStatus status);
 }

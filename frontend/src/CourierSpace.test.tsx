@@ -27,6 +27,7 @@ const offer = {
 
 beforeEach(() => {
   const routes: Record<string, () => Response> = {
+    'GET /api/couriers/me/availability': () => Response.json({ available: true, changedAt: '2026-11-24T11:00:00Z' }),
     'GET /api/deliveries': () => Response.json([carried]),
     'GET /api/deliveries/waiting': () => Response.json({ count: 0 }),
     'POST /api/deliveries/offer': () => Response.json(offer),
@@ -74,7 +75,7 @@ describe('Courier space (SCRUM-576)', () => {
     const user = userEvent.setup()
     render(<CourierSpace token="t" />)
 
-    await user.click(screen.getByRole('button', { name: 'Procurar pedido' }))
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
     await screen.findByRole('region', { name: 'Proposta' })
     await user.click(screen.getByRole('tab', { name: 'E-bike' }))
     await user.click(screen.getByRole('tab', { name: /Entregas/ }))
