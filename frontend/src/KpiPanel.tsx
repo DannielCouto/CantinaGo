@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { fetchKpis, type Kpis, type Severity } from './api'
-import { dayHourMinute } from './time'
+import { dayHourMinute, lisbonMonth } from './time'
 
 const SEVERITY_LABEL: Record<Severity, string> = { NORMAL: 'Normal', CRITICAL: 'Crítico' }
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const DASH = '—'
 
+/** The month the API counts as current: the Lisbon calendar, whatever the browser's zone. */
 function thisMonth(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  return lisbonMonth(new Date())
 }
 
 function percent(rate: number | null): string {
@@ -45,27 +45,26 @@ function Card({ label, value }: { label: string; value: string | number }) {
 /** US11.1 and US11.3: the service manager's indicators for a month (scenario C5). */
 export default function KpiPanel({ token }: { token: string }) {
   const [month, setMonth] = useState(thisMonth)
-  const [kpis, setKpis] = useState<Kpis | null>(null)
-  const [error, setError] = useState(false)
+  // What was loaded, and for which month: anything for another month is stale and not shown.
+  const [loaded, setLoaded] = useState<{ month: string; kpis: Kpis | null }>({ month: '', kpis: null })
 
   useEffect(() => {
     let active = true
     fetchKpis(token, month)
       .then((k) => {
-        if (!active) return
-        setKpis(k)
-        setError(false)
+        if (active) setLoaded({ month, kpis: k })
       })
       .catch(() => {
-        if (!active) return
-        setKpis(null)
-        setError(true)
+        if (active) setLoaded({ month, kpis: null })
       })
     return () => {
       active = false
     }
   }, [token, month])
 
+  const current = loaded.month === month
+  const kpis = current ? loaded.kpis : null
+  const error = current && loaded.kpis === null
   const busiest = kpis ? Math.max(1, ...kpis.fleet.rentalsPerDay.map((d) => d.count)) : 1
 
   return (
@@ -75,6 +74,7 @@ export default function KpiPanel({ token }: { token: string }) {
         Mês
         <input type="month" value={month} max={thisMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)} />
       </label>
+      {!current && <p className="empty">A carregar…</p>}
       {error && (
         <p role="alert" className="error">
           Não foi possível carregar os indicadores.

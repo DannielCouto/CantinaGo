@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import KpiPanel from './KpiPanel'
+import { lisbonMonth } from './time'
 
 const kpis = {
   month: '2026-12',
@@ -36,8 +37,30 @@ const kpis = {
 }
 
 function currentMonth() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  return lisbonMonth(new Date())
+}
+
+/** A fetch whose KPI responses the test resolves by month, in any order. */
+function deferredApi() {
+  const pending = new Map<string, (body: unknown) => void>()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (url: string) =>
+        new Promise<Response>((resolve) => {
+          const month = new URL(url, 'http://x').searchParams.get('month') as string
+          pending.set(month, (body) => resolve(Response.json(body)))
+        }),
+    ),
+  )
+  return async (month: string, body: unknown) => {
+    await vi.waitFor(() => expect(pending.has(month)).toBe(true))
+    pending.get(month)?.(body)
+  }
+}
+
+function withDeliveries(deliveries: number) {
+  return { ...kpis, service: { ...kpis.service, deliveries } }
 }
 
 function mockApi(body: unknown = kpis, status = 200) {
@@ -110,6 +133,34 @@ describe('KpiPanel (US11.1, US11.3)', () => {
     fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } })
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/kpis?month=2026-11', expect.anything()))
+  })
+
+  it("hides the previous month's figures while another month loads", async () => {
+    const respond = deferredApi()
+
+    render(<KpiPanel token="t" />)
+    await respond(currentMonth(), withDeliveries(2))
+    expect(await screen.findByText('Entregas')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } })
+
+    expect(screen.queryByText('Entregas')).not.toBeInTheDocument()
+    expect(screen.getByText('A carregar…')).toBeInTheDocument()
+    await respond('2026-11', withDeliveries(5))
+    await vi.waitFor(() => expect(card('Entregas')).toHaveTextContent('5'))
+  })
+
+  it('ignores a late response for a month the manager already left', async () => {
+    const respond = deferredApi()
+
+    render(<KpiPanel token="t" />)
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } })
+    await respond('2026-11', withDeliveries(5))
+    await vi.waitFor(() => expect(card('Entregas')).toHaveTextContent('5'))
+    await respond(currentMonth(), withDeliveries(2))
+    // Let the late response settle: fetch, json() and then() take several microtasks.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(card('Entregas')).toHaveTextContent('5')
   })
 
   it('shows an error when the KPIs cannot be loaded', async () => {
