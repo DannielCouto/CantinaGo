@@ -27,6 +27,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByCourierIdAndStatusOrderByDeliveredAtDesc(long courierId, OrderStatus status);
 
+    /** SCRUM-49: the courier's last delivery tells where the bike was then. */
+    Optional<Order> findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(long courierId, OrderStatus status);
+
     /** US4.1: by pickup time; same time, by creation. */
     List<Order> findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(long vendorId, List<OrderStatus> statuses);
 
