@@ -651,6 +651,23 @@ export function cancelAssisted(token: string, orderId: number, reason: string): 
   return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
 }
 
+export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+/** US5.2: a stretch of weekly free time, times as `HH:mm`. */
+export interface FreeTimeSlot {
+  day: Weekday
+  start: string
+  end: string
+}
+
+export function fetchFreeTime(token: string): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { token })
+}
+
+export function saveFreeTime(token: string, slots: FreeTimeSlot[]): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { method: 'PUT', token, body: { slots } })
+}
+
 export type PayoutPeriod = 'WEEK' | 'MONTH'
 
 /** US9.3: one courier's payout in a run, as the manager sees it. */
