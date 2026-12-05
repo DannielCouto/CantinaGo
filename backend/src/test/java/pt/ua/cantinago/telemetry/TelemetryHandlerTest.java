@@ -26,13 +26,15 @@ class TelemetryHandlerTest {
 
     private FleetService fleet;
     private MaintenanceService maintenance;
+    private TelemetryLagRecorder lag;
     private TelemetryHandler handler;
 
     @BeforeEach
     void setUp() {
         fleet = mock(FleetService.class);
         maintenance = mock(MaintenanceService.class);
-        handler = new TelemetryHandler(JsonMapper.builder().build(), fleet, maintenance,
+        lag = mock(TelemetryLagRecorder.class);
+        handler = new TelemetryHandler(JsonMapper.builder().build(), fleet, maintenance, lag,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -80,6 +82,28 @@ class TelemetryHandlerTest {
         when(fleet.applyTelemetry("EB-07", 50, 40.6, -8.6, null, NOW)).thenReturn(true);
 
         assertThat(handler.handle("{\"code\":\"EB-07\",\"battery\":50,\"lat\":40.6,\"lon\":-8.6}")).isTrue();
+    }
+
+    /** US11.4: the delay of a reading counts for the technical metrics (SLO2). */
+    @Test
+    void validReadingWithTimestampRecordsItsDelay() {
+        handler.handle("{\"code\":\"EB-07\",\"battery\":18,\"timestamp\":\"2026-11-20T11:59:58Z\"}");
+
+        verify(lag).record(Instant.parse("2026-11-20T11:59:58Z"));
+    }
+
+    @Test
+    void readingWithoutTimestampRecordsNoDelay() {
+        handler.handle("{\"code\":\"EB-07\",\"battery\":18}");
+
+        verify(lag, never()).record(any());
+    }
+
+    @Test
+    void invalidReadingRecordsNoDelay() {
+        handler.handle("{\"code\":\"EB-07\",\"battery\":120,\"timestamp\":\"2026-11-20T11:59:58Z\"}");
+
+        verify(lag, never()).record(any());
     }
 
     @ParameterizedTest
