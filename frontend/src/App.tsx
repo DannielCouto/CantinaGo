@@ -9,6 +9,7 @@ import FleetPanel from './FleetPanel'
 import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
+import PayoutsPanel from './PayoutsPanel'
 import ProblemsPanel from './ProblemsPanel'
 import RulesPanel from './RulesPanel'
 import SpaceChooser from './SpaceChooser'
@@ -32,6 +33,7 @@ function ManagementSpace({ session }: { session: Session }) {
       {manager && <CourierApplicationsPanel token={token} />}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
+      {(manager || admin) && <PayoutsPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
