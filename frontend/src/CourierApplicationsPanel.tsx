@@ -23,6 +23,8 @@ export default function CourierApplicationsPanel({ token }: Props) {
   const [reason, setReason] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The application whose decision is being sent: its buttons stay disabled until the answer.
+  const [busy, setBusy] = useState<number | null>(null)
 
   useEffect(() => {
     let active = true
@@ -37,6 +39,7 @@ export default function CourierApplicationsPanel({ token }: Props) {
   async function decide(a: CourierApplication, action: () => Promise<CourierApplication>, done: string) {
     setError(null)
     setStatus(null)
+    setBusy(a.id)
     try {
       await action()
       setApplications((list) => (list ?? []).filter((x) => x.id !== a.id))
@@ -45,6 +48,8 @@ export default function CourierApplicationsPanel({ token }: Props) {
       setStatus(done)
     } catch (err) {
       setError(message(err))
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -83,13 +88,19 @@ export default function CourierApplicationsPanel({ token }: Props) {
               <div className="actions">
                 <button
                   type="button"
+                  disabled={busy === a.id}
                   onClick={() =>
                     decide(a, () => approveApplication(token, a.id, !!trained[a.id]), `${a.name} é agora estafeta.`)
                   }
                 >
                   Aprovar
                 </button>
-                <button type="button" className="secondary danger" onClick={() => setRejecting(a.id)}>
+                <button
+                  type="button"
+                  className="secondary danger"
+                  disabled={busy === a.id}
+                  onClick={() => setRejecting(a.id)}
+                >
                   Recusar
                 </button>
               </div>
@@ -102,7 +113,7 @@ export default function CourierApplicationsPanel({ token }: Props) {
                   <button
                     type="button"
                     className="secondary danger"
-                    disabled={!reason.trim()}
+                    disabled={!reason.trim() || busy === a.id}
                     onClick={() =>
                       decide(a, () => rejectApplication(token, a.id, reason.trim()), `Candidatura de ${a.name} recusada.`)
                     }

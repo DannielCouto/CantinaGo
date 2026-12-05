@@ -102,4 +102,25 @@ describe('CourierApplicationsPanel (US1.3)', () => {
 
     expect(await screen.findByText('Não há candidaturas pendentes.')).toBeInTheDocument()
   })
+  it('disables the buttons while a decision is being sent, so it is sent once', async () => {
+    let finish: (r: Response) => void = () => undefined
+    const fetchMock = mockApi(list)
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/approve') ? new Promise<Response>((resolve) => (finish = resolve)) : Response.json([ines]),
+    )
+    const user = userEvent.setup()
+
+    render(<CourierApplicationsPanel token="t" />)
+    const item = await screen.findByRole('listitem', { name: 'Candidatura de Inês Carvalho' })
+    await user.click(within(item).getByRole('button', { name: 'Aprovar' }))
+
+    expect(within(item).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
+    expect(within(item).getByRole('button', { name: 'Recusar' })).toBeDisabled()
+    await user.click(within(item).getByRole('button', { name: 'Aprovar' }))
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/approve'))).toHaveLength(1)
+
+    finish(Response.json({ detail: 'Falta a formação de segurança.' }, { status: 409 }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(within(item).getByRole('button', { name: 'Aprovar' })).toBeEnabled()
+  })
 })

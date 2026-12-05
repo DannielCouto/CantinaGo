@@ -17,6 +17,9 @@ function message(err: unknown) {
 export default function CourierApplicationCard({ token, onApproved }: Props) {
   const [application, setApplication] = useState<CourierApplication | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Bumped by "Tentar outra vez" to load the application again.
+  const [attempt, setAttempt] = useState(0)
   const [reapplying, setReapplying] = useState(false)
   const [number, setNumber] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -31,13 +34,16 @@ export default function CourierApplicationCard({ token, onApproved }: Props) {
           if (!active) return
           setApplication(a)
           setLoaded(true)
+          setLoadFailed(false)
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (active) setLoadFailed(true)
+        })
     void load()
     return () => {
       active = false
     }
-  }, [token])
+  }, [token, attempt])
 
   // While pending, follow the manager's decision without reloading the page.
   useEffect(() => {
@@ -83,7 +89,20 @@ export default function CourierApplicationCard({ token, onApproved }: Props) {
     }
   }
 
-  if (!loaded) return null
+  if (!loaded) {
+    if (!loadFailed) return null
+    return (
+      <section aria-label="Quero ser estafeta" className="panel">
+        <h2>Quero ser estafeta</h2>
+        <p role="alert" className="error">
+          Não foi possível carregar a candidatura a estafeta.
+        </p>
+        <button type="button" className="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          Tentar outra vez
+        </button>
+      </section>
+    )
+  }
 
   if (status === 'APPROVED') {
     return (

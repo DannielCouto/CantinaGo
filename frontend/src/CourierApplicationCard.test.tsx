@@ -113,4 +113,21 @@ describe('CourierApplicationCard (US1.2)', () => {
     expect(onApproved).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('says when the application cannot be loaded and lets the user try again', async () => {
+    let fail = true
+    mockApi({
+      'GET /api/courier-applications/mine': () =>
+        fail ? Response.json({ detail: 'boom' }, { status: 503 }) : new Response(null, { status: 204 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CourierApplicationCard token="t" onApproved={async () => {}} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar a candidatura a estafeta.')
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Tentar outra vez' }))
+    expect(await screen.findByLabelText('Número de estudante')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
