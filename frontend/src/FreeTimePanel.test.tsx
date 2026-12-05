@@ -132,4 +132,34 @@ describe('FreeTimePanel (US5.2)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível guardar os tempos livres.')
     expect(within(screen.getByRole('list', { name: 'Tempos livres' })).getAllByRole('listitem')).toHaveLength(2)
   })
+
+  it('says when there are changes not saved yet, until they are saved (review fix)', async () => {
+    mockApi({
+      'GET /api/couriers/me/free-time': () => Response.json([monday]),
+      'PUT /api/couriers/me/free-time': (init) => Response.json(JSON.parse(String(init?.body)).slots),
+    })
+    const user = userEvent.setup()
+
+    render(<FreeTimePanel token="t" />)
+    await screen.findByRole('list', { name: 'Tempos livres' })
+    expect(screen.queryByText(/Alterações por guardar/)).not.toBeInTheDocument()
+    await addSlot(user, 'FRIDAY', '10:00', '12:00')
+    expect(screen.getByText(/Alterações por guardar/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+    await screen.findByRole('status')
+    expect(screen.queryByText(/Alterações por guardar/)).not.toBeInTheDocument()
+  })
+
+  it('a removal undone by adding the slot back is not a change (review fix)', async () => {
+    mockApi({ 'GET /api/couriers/me/free-time': () => Response.json([monday]) })
+    const user = userEvent.setup()
+
+    render(<FreeTimePanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Remover Segunda-feira 14:00–18:00' }))
+    expect(screen.getByText(/Alterações por guardar/)).toBeInTheDocument()
+    await addSlot(user, 'MONDAY', '14:00', '18:00')
+
+    expect(screen.queryByText(/Alterações por guardar/)).not.toBeInTheDocument()
+  })
 })

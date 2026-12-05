@@ -9,6 +9,10 @@ public interface FreeTimeRepository extends JpaRepository<FreeTime, Long> {
 
     List<FreeTime> findByCourierIdOrderByDayOfWeekAscStartsAtAsc(long courierId);
 
+    /** Serialises saving a courier's week (SCRUM-45). Returns the courier id, or null if there is no such user. */
+    @Query(value = "SELECT id FROM users WHERE id = :courierId FOR UPDATE", nativeQuery = true)
+    Long lockCourier(long courierId);
+
     @Modifying
     @Query("delete from FreeTime f where f.courierId = :courierId")
     void deleteByCourierId(long courierId);

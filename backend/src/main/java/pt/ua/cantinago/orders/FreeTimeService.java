@@ -24,10 +24,14 @@ public class FreeTimeService {
         return repository.findByCourierIdOrderByDayOfWeekAscStartsAtAsc(courierId).stream().map(FreeTime::toSlot).toList();
     }
 
-    /** Replaces the whole week; a week that breaks the rules leaves the old one as it was. */
+    /**
+     * Replaces the whole week; a week that breaks the rules leaves the old one as it was. The courier is
+     * locked first, so two saves at once run one after the other instead of merging two weeks.
+     */
     @Transactional
     public List<WeeklySlot> replace(long courierId, List<WeeklySlot> week) {
         WeeklySlot.checkWeek(week);
+        repository.lockCourier(courierId);
         repository.deleteByCourierId(courierId);
         repository.flush();
         repository.saveAll(week.stream().map(s -> FreeTime.of(courierId, s)).toList());

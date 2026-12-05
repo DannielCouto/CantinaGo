@@ -41,6 +41,8 @@ function problem(slot: FreeTimeSlot, week: FreeTimeSlot[]): string | null {
 /** US5.2: the courier's free time in the week. A plan for the managers; offers follow the availability switch. */
 export default function FreeTimePanel({ token }: Props) {
   const [week, setWeek] = useState<FreeTimeSlot[] | null>(null)
+  // The week as the server has it, to tell the courier about changes not saved yet.
+  const [saved, setSaved] = useState<FreeTimeSlot[] | null>(null)
   const [day, setDay] = useState<Weekday>('MONDAY')
   const [start, setStart] = useState('14:00')
   const [end, setEnd] = useState('18:00')
@@ -51,7 +53,11 @@ export default function FreeTimePanel({ token }: Props) {
   useEffect(() => {
     let active = true
     fetchFreeTime(token)
-      .then((w) => active && setWeek(sorted(w)))
+      .then((w) => {
+        if (!active) return
+        setWeek(sorted(w))
+        setSaved(sorted(w))
+      })
       .catch(() => active && setError('Não foi possível carregar os tempos livres.'))
     return () => {
       active = false
@@ -70,6 +76,7 @@ export default function FreeTimePanel({ token }: Props) {
 
   function remove(slot: FreeTimeSlot) {
     setStatus(null)
+    setError(null)
     setWeek((w) => (w ?? []).filter((s) => s !== slot))
   }
 
@@ -79,7 +86,9 @@ export default function FreeTimePanel({ token }: Props) {
     setStatus(null)
     setError(null)
     try {
-      setWeek(sorted(await saveFreeTime(token, week)))
+      const answer = sorted(await saveFreeTime(token, week))
+      setWeek(answer)
+      setSaved(answer)
       setStatus('Tempos livres guardados.')
     } catch {
       setError('Não foi possível guardar os tempos livres.')
@@ -87,6 +96,8 @@ export default function FreeTimePanel({ token }: Props) {
       setSaving(false)
     }
   }
+
+  const unsaved = week !== null && JSON.stringify(week) !== JSON.stringify(saved)
 
   return (
     <section aria-label="Tempos livres" className="panel">
@@ -143,6 +154,7 @@ export default function FreeTimePanel({ token }: Props) {
           <button type="button" disabled={saving} onClick={save}>
             Guardar
           </button>
+          {unsaved && <p className="muted">Alterações por guardar: carrega em Guardar para não as perderes.</p>}
         </>
       )}
       {status && (

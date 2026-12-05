@@ -33,18 +33,37 @@ class FreeTimeServiceTest {
         return new WeeklySlot(day, LocalTime.parse(start), LocalTime.parse(end));
     }
 
+    /**
+     * Review fix: the courier is locked before the week is replaced, so two saves at once run one after
+     * the other instead of merging two weeks.
+     */
     @Test
-    void savingReplacesTheWholeWeek() {
-        List<WeeklySlot> week = List.of(slot(DayOfWeek.MONDAY, "14:00", "18:00"));
+    @SuppressWarnings("unchecked")
+    void savingLocksTheCourierThenReplacesTheWholeWeek() {
+        List<WeeklySlot> week = List.of(slot(DayOfWeek.MONDAY, "14:00", "18:00"), slot(DayOfWeek.FRIDAY, "09:00", "10:00"));
         when(repository.findByCourierIdOrderByDayOfWeekAscStartsAtAsc(TIAGO)).thenReturn(List.of(FreeTime.of(TIAGO, week.get(0))));
 
-        List<WeeklySlot> saved = service.replace(TIAGO, week);
+        service.replace(TIAGO, week);
 
         InOrder order = inOrder(repository);
+        order.verify(repository).lockCourier(TIAGO);
         order.verify(repository).deleteByCourierId(TIAGO);
         order.verify(repository).flush();
-        order.verify(repository).saveAll(anyList());
-        assertThat(saved).containsExactly(slot(DayOfWeek.MONDAY, "14:00", "18:00"));
+        org.mockito.ArgumentCaptor<List<FreeTime>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        order.verify(repository).saveAll(saved.capture());
+        assertThat(saved.getValue()).extracting(FreeTime::getCourierId).containsOnly(TIAGO);
+        assertThat(saved.getValue()).extracting(FreeTime::toSlot).containsExactlyElementsOf(week);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anEmptyWeekClearsIt() {
+        service.replace(TIAGO, List.of());
+
+        verify(repository).deleteByCourierId(TIAGO);
+        org.mockito.ArgumentCaptor<List<FreeTime>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(repository).saveAll(saved.capture());
+        assertThat(saved.getValue()).isEmpty();
     }
 
     @Test
