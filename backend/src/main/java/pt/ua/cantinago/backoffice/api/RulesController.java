@@ -40,15 +40,18 @@ public class RulesController {
             @Min(0) int minLeadMinutes,
             @Min(1) int maxOrdersNormalBike,
             @Min(1) int maxOrdersCargoBike,
-            @Min(1) int acceptSeconds) {
+            @Min(1) int acceptSeconds,
+            @NotNull @DecimalMin("0.01") BigDecimal kmPerBatteryPercent,
+            @Min(0) int rangeMarginPercent) {
 
         OrderRules toRules() {
             return new OrderRules(serviceRadiusKm, campusLatitude, campusLongitude, campusFee, addressFee,
-                    minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds);
+                    minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent,
+                    rangeMarginPercent);
         }
     }
 
-    /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept). */
+    /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept, battery range). */
     @GetMapping("/orders")
     public OrderRules getOrderRules() {
         return orderRules.current();

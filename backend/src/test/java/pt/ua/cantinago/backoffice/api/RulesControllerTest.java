@@ -89,8 +89,49 @@ class RulesControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"serviceRadiusKm":3.0,"campusLatitude":40.63,"campusLongitude":-8.65,"campusFee":1.50,
                                  "addressFee":2.50,"minLeadMinutes":30,"maxOrdersNormalBike":2,"maxOrdersCargoBike":4,
-                                 "acceptSeconds":60}"""))
+                                 "acceptSeconds":60,"kmPerBatteryPercent":0.5,"rangeMarginPercent":20}"""))
                 .andExpect(status().isForbidden());
         org.mockito.Mockito.verifyNoInteractions(orderRules);
+    }
+
+    private static final String ORDER_BODY = """
+            {"serviceRadiusKm":2.0,"campusLatitude":40.63128,"campusLongitude":-8.65744,"campusFee":1.50,
+             "addressFee":2.50,"minLeadMinutes":30,"maxOrdersNormalBike":2,"maxOrdersCargoBike":4,
+             "acceptSeconds":60,"kmPerBatteryPercent":0.4,"rangeMarginPercent":25}""";
+
+    /** SCRUM-49: the manager sets the BR18 range values with the other delivery rules. */
+    @Test
+    void managerSetsTheBatteryRange() throws Exception {
+        pt.ua.cantinago.backoffice.OrderRules d = pt.ua.cantinago.backoffice.OrderRules.defaults();
+        pt.ua.cantinago.backoffice.OrderRules expected = new pt.ua.cantinago.backoffice.OrderRules(
+                d.serviceRadiusKm(), d.campusLatitude(), d.campusLongitude(), d.campusFee(), d.addressFee(),
+                d.minLeadMinutes(), d.maxOrdersNormalBike(), d.maxOrdersCargoBike(), d.acceptSeconds(),
+                new BigDecimal("0.4"), 25);
+        when(orderRules.update(any())).thenAnswer(i -> i.getArgument(0));
+
+        mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                        .contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kmPerBatteryPercent").value(0.4))
+                .andExpect(jsonPath("$.rangeMarginPercent").value(25));
+        org.mockito.ArgumentCaptor<pt.ua.cantinago.backoffice.OrderRules> sent =
+                org.mockito.ArgumentCaptor.forClass(pt.ua.cantinago.backoffice.OrderRules.class);
+        verify(orderRules).update(sent.capture());
+        org.assertj.core.api.Assertions.assertThat(sent.getValue()).usingRecursiveComparison()
+                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class).isEqualTo(expected);
+    }
+
+    @Test
+    void zeroRangeOrNegativeMarginIs400() throws Exception {
+        for (String body : new String[] {
+            ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":0"),
+            ORDER_BODY.replace("\"rangeMarginPercent\":25", "\"rangeMarginPercent\":-1"),
+            ORDER_BODY.replace(",\"kmPerBatteryPercent\":0.4", "")}) {
+            mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        verify(orderRules, never()).update(any());
     }
 }
