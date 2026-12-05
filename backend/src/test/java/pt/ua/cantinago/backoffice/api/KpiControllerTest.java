@@ -50,6 +50,9 @@ class KpiControllerTest {
     @MockitoBean
     private KpiService kpis;
 
+    @MockitoBean
+    private pt.ua.cantinago.backoffice.CourierCoverageService coverage;
+
     private static SimpleGrantedAuthority role(String name) {
         return new SimpleGrantedAuthority("ROLE_" + name);
     }
@@ -107,5 +110,30 @@ class KpiControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Month 2027-01 is in the future"));
+    }
+
+    // --- SCRUM-46 (US5.3) ---
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"MANAGER", "ADMIN"})
+    void managerAndAdminSeeTheCouriersPerHour(String who) throws Exception {
+        when(coverage.current()).thenReturn(pt.ua.cantinago.backoffice.CourierCoverage.of(java.util.List.of(
+                new pt.ua.cantinago.backoffice.CourierSlot(6L, java.time.DayOfWeek.MONDAY,
+                        java.time.LocalTime.of(12, 0), java.time.LocalTime.of(14, 0))), 2));
+
+        mvc.perform(get("/api/kpis/couriers-per-hour").with(jwt().authorities(role(who))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimum").value(2))
+                .andExpect(jsonPath("$.hours[0]").value(8))
+                .andExpect(jsonPath("$.days[0].day").value("MONDAY"))
+                .andExpect(jsonPath("$.days[0].counts[4]").value(1))
+                .andExpect(jsonPath("$.days[0].counts[0]").value(0));
+    }
+
+    @Test
+    void aCourierCannotSeeTheCouriersPerHour() throws Exception {
+        mvc.perform(get("/api/kpis/couriers-per-hour").with(jwt().authorities(role("COURIER"))))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(coverage);
     }
 }

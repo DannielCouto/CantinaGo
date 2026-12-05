@@ -66,3 +66,25 @@ export function suggestDelivery(windows: ServiceWindow[], date: string, now: Dat
   }
   return ''
 }
+
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+
+/** US9.3: "novembro de 2026" or "semana de 23/11 a 29/11", from the API's ISO dates. */
+export function periodLabel(period: 'WEEK' | 'MONTH', start: string, end: string): string {
+  const [year, month, day] = start.split('-')
+  if (period === 'MONTH') return `${MONTHS[Number(month) - 1]} de ${year}`
+  const [, endMonth, endDay] = end.split('-')
+  return `semana de ${day}/${month} a ${endDay}/${endMonth}`
+}
+
+const LISBON_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** US9.3: the start of the last period that is over on the Lisbon calendar (last month, or last week from Monday). */
+export function lastPeriodStart(period: 'WEEK' | 'MONTH', now: Date): string {
+  const [y, m, d] = LISBON_DATE.format(now).split('-').map(Number)
+  if (period === 'MONTH') return m === 1 ? `${y - 1}-12-01` : `${y}-${pad(m - 1)}-01`
+  const today = new Date(Date.UTC(y, m - 1, d))
+  const sinceMonday = (today.getUTCDay() + 6) % 7
+  const monday = new Date(today.getTime() - (sinceMonday + 7) * 86_400_000)
+  return `${monday.getUTCFullYear()}-${pad(monday.getUTCMonth() + 1)}-${pad(monday.getUTCDate())}`
+}

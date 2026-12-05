@@ -3,6 +3,7 @@ package pt.ua.cantinago.backoffice.api;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -40,15 +41,20 @@ public class RulesController {
             @Min(0) int minLeadMinutes,
             @Min(1) int maxOrdersNormalBike,
             @Min(1) int maxOrdersCargoBike,
-            @Min(1) int acceptSeconds) {
+            @Min(1) int acceptSeconds,
+            @NotNull @DecimalMin("0.01") @DecimalMax("999.99") @Digits(integer = 3, fraction = 2)
+                    BigDecimal kmPerBatteryPercent,
+            @Min(0) int rangeMarginPercent,
+            @Min(0) int minCouriersPerHour) {
 
         OrderRules toRules() {
             return new OrderRules(serviceRadiusKm, campusLatitude, campusLongitude, campusFee, addressFee,
-                    minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds);
+                    minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent,
+                    rangeMarginPercent, minCouriersPerHour);
         }
     }
 
-    /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept). */
+    /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept, battery range). */
     @GetMapping("/orders")
     public OrderRules getOrderRules() {
         return orderRules.current();

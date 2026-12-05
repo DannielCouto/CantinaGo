@@ -27,6 +27,10 @@ public class Vendor {
 
     private String name;
 
+    /** SCRUM-49: position of the point of sale; null when unknown. */
+    private Double latitude;
+    private Double longitude;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "vendor_hours", joinColumns = @JoinColumn(name = "vendor_id"))
     @OrderBy("opensAt")
@@ -58,6 +62,14 @@ public class Vendor {
 
     public Long getId() {
         return id;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
     }
 
     public String getName() {

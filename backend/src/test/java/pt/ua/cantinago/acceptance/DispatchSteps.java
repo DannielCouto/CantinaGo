@@ -55,6 +55,35 @@ public class DispatchSteps {
         unlock(courier, BIKE_OF_TYPE.get(type));
     }
 
+    /** SCRUM-49: as if telemetry had just reported the bike there. */
+    @Dado("que a e-bike do estafeta {string} está junto a {string} com {int} % de bateria")
+    public void bikeAt(String courier, String vendor, int battery) {
+        Map<String, Object> at = jdbc.queryForMap("SELECT latitude, longitude FROM vendors WHERE name = ?", vendor);
+        int updated = jdbc.update("UPDATE ebikes SET battery = ?, latitude = ?, longitude = ?, last_telemetry_at = ?"
+                        + " WHERE id = (SELECT ebike_id FROM rentals WHERE courier_id = ? AND ended_at IS NULL)",
+                battery, at.get("latitude"), at.get("longitude"), Timestamp.from(clock.instant()), userId(courier));
+        assertThat(updated).isEqualTo(1);
+    }
+
+    @Dado("que o pedido {string} de {string} está pronto para entregar a {int} km dali")
+    public void readyKmAway(String name, String vendor, int km) {
+        Map<String, Object> at = jdbc.queryForMap("SELECT latitude, longitude FROM vendors WHERE name = ?", vendor);
+        double[] to = pt.ua.cantinago.orders.domain.Geo.pointAtDistanceNorth(
+                ((Number) at.get("latitude")).doubleValue(), ((Number) at.get("longitude")).doubleValue(), km);
+        orders.put(name, insertAt(vendor, to[0], to[1], clock.instant()));
+    }
+
+    @Dado("que o pedido {string} de {string} está pronto para as {word}")
+    public void readyFor(String name, String vendor, String time) {
+        java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
+        Instant deliverAt = java.time.LocalDate.now(clock.withZone(lisbon))
+                .atTime(java.time.LocalTime.parse(time)).atZone(lisbon).toInstant();
+        Map<String, Object> deti = jdbc.queryForMap(
+                "SELECT latitude, longitude FROM buildings WHERE name = 'Edifício 4 — DETI'");
+        orders.put(name, insertAt(vendor, ((Number) deti.get("latitude")).doubleValue(),
+                ((Number) deti.get("longitude")).doubleValue(), deliverAt));
+    }
+
     @E("tem {int} pedidos aceites por entregar")
     public void carrying(int count) {
         long tiago = userId("Tiago");
@@ -97,6 +126,41 @@ public class DispatchSteps {
         ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
                 .retrieve().toEntity(Api.MAP);
         assertThat(((Number) res.getBody().get("orderId")).longValue()).isEqualTo(orders.get(name));
+    }
+
+    @Quando("o estafeta {string} desliga o estado {string}")
+    public void switchesOff(String courier, String state) {
+        switchAvailability(courier, false);
+    }
+
+    @Dado("que o estafeta {string} desligou o estado {string}")
+    public void switchedOff(String courier, String state) {
+        switchAvailability(courier, false);
+    }
+
+    @Quando("o estafeta {string} liga o estado {string}")
+    public void switchesOn(String courier, String state) {
+        switchAvailability(courier, true);
+    }
+
+    @Entao("não é proposto nenhum pedido ao estafeta {string}")
+    public void noOffer(String courier) {
+        api.login(PEOPLE.get(courier));
+        ResponseEntity<String> res = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().toEntity(String.class);
+        assertThat(res.getStatusCode().value()).isEqualTo(204);
+        Map<String, Object> waiting = api.asCurrent(api.client().get().uri("/api/deliveries/waiting"))
+                .retrieve().body(Api.MAP);
+        assertThat(waiting).containsEntry("count", 0);
+    }
+
+    @Entao("o pedido {string} é proposto ao estafeta {string}")
+    public void isOffered(String name, String courier) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> offer = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().body(Api.MAP);
+        assertThat(offer).isNotNull();
+        assertThat(((Number) offer.get("orderId")).longValue()).isEqualTo(orders.get(name));
     }
 
     @Quando("passam {int} segundos sem resposta")
@@ -343,11 +407,21 @@ public class DispatchSteps {
         return Map.of("address", "Morada a 1,5 km", "latitude", p[0], "longitude", p[1]);
     }
 
+    /** The courier unlocks the e-bike and switches "disponível" on: ready to be offered orders (SCRUM-44). */
     private void unlock(String courier, String code) {
         api.login(PEOPLE.get(courier));
         ResponseEntity<String> res = api.asCurrent(api.client().post().uri("/api/rentals")
                 .body(Map.of("ebikeCode", code))).retrieve().toEntity(String.class);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
+        switchAvailability(courier, true);
+    }
+
+    private void switchAvailability(String courier, boolean on) {
+        api.login(PEOPLE.get(courier));
+        ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().put().uri("/api/couriers/me/availability")
+                .body(Map.of("available", on))).retrieve().toEntity(Api.MAP);
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        assertThat(res.getBody()).containsEntry("available", on);
     }
 
     private void post(String uri, Object id, Object body) {
@@ -384,6 +458,25 @@ public class DispatchSteps {
                 userId("Inês"), vendor, status, building.get("id"), building.get("name"), building.get("latitude"),
                 building.get("longitude"), now, now, product.get("price"), BigDecimal.valueOf(fee), code,
                 "t-" + java.util.UUID.randomUUID().toString().replace("-", ""), courierId);
+        jdbc.update("INSERT INTO order_lines (order_id, position, product_id, product_name, unit_price, quantity)"
+                + " VALUES (?, 0, ?, ?, ?, 1)", id, product.get("id"), product.get("name"), product.get("price"));
+        return id;
+    }
+
+    /** A ready address order of {@code vendor}, delivered at the given point and time. */
+    private long insertAt(String vendor, double lat, double lon, Instant deliverAt) {
+        long vendorId = jdbc.queryForObject("SELECT id FROM vendors WHERE name = ?", Long.class, vendor);
+        Map<String, Object> product = jdbc.queryForMap(
+                "SELECT id, name, price FROM products WHERE vendor_id = ? ORDER BY id LIMIT 1", vendorId);
+        Timestamp now = Timestamp.from(clock.instant());
+        long id = jdbc.queryForObject("""
+                INSERT INTO orders (customer_id, vendor_id, vendor_name, status, location_kind, address,
+                    latitude, longitude, deliver_at, created_at, items_total, delivery_fee, tip,
+                    delivery_code, pickup_token)
+                VALUES (?, ?, ?, 'READY', 'ADDRESS', 'Rua de Teste, 1', ?, ?, ?, ?, ?, 2.50, 0, '4821', ?)
+                RETURNING id""", Long.class,
+                userId("Inês"), vendorId, vendor, lat, lon, Timestamp.from(deliverAt), now, product.get("price"),
+                "t-" + java.util.UUID.randomUUID().toString().replace("-", ""));
         jdbc.update("INSERT INTO order_lines (order_id, position, product_id, product_name, unit_price, quantity)"
                 + " VALUES (?, 0, ?, ?, ?, 1)", id, product.get("id"), product.get("name"), product.get("price"));
         return id;
