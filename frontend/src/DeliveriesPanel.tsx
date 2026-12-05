@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import {
   acceptOffer,
   deliverOrder,
+  fetchAvailability,
   fetchCarrying,
   fetchWaiting,
   INCIDENT_LABEL,
   refuseOffer,
   reportIncident,
   requestOffer,
+  setAvailability,
   type CourierOrder,
   type IncidentKind,
   type Offer,
@@ -32,12 +34,18 @@ function secondsLeft(iso: string, now: number) {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 1000))
 }
 
-/** US6.1: take orders within the time limit (BR17); US3.7: deliver with the code. */
+/**
+ * US5.1: switch availability; US6.1: take orders within the time limit (BR17); US3.7: deliver with the
+ * code.
+ */
 export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
   const [offer, setOffer] = useState<Offer | null>(null)
   const [carrying, setCarrying] = useState<CourierOrder[]>([])
   const [codes, setCodes] = useState<Record<number, string>>({})
   const [waiting, setWaiting] = useState(0)
+  // null until the API answers; offers and the waiting count only while available (US5.1).
+  const [available, setAvailable] = useState<boolean | null>(null)
+  const [switching, setSwitching] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -70,8 +78,19 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
 
   useEffect(() => onCarryingChange?.(carrying.length), [carrying.length, onCarryingChange])
 
+  useEffect(() => {
+    let active = true
+    fetchAvailability(token)
+      .then((a) => active && setAvailable(a.available))
+      .catch((err) => active && setError(message(err)))
+    return () => {
+      active = false
+    }
+  }, [token])
+
   // US4.2: tell the courier when an order is ready.
   useEffect(() => {
+    if (!available) return
     let active = true
     const load = () =>
       fetchWaiting(token)
@@ -83,7 +102,7 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
       active = false
       clearInterval(timer)
     }
-  }, [token])
+  }, [token, available])
 
   // BR17 countdown
   useEffect(() => {
@@ -100,6 +119,21 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
     } catch (err) {
       setError(message(err))
     }
+  }
+
+  /** Switching off withdraws the proposed order on the server, so it is dropped here too. */
+  const toggle = async () => {
+    if (available === null) return
+    setSwitching(true)
+    await run(async () => {
+      const a = await setAvailability(token, !available)
+      setAvailable(a.available)
+      if (!a.available) {
+        setOffer(null)
+        setWaiting(0)
+      }
+    })
+    setSwitching(false)
   }
 
   const look = () =>
@@ -144,13 +178,29 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
     <section aria-label="Entregas" className="panel">
       <h2>Entregas</h2>
 
+      <label className="availability">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={available === true}
+          disabled={available === null || switching}
+          onChange={() => void toggle()}
+        />{' '}
+        Disponível para receber pedidos
+      </label>
+
+      {available === false && (
+        <p className="muted">Estás indisponível: não recebes pedidos novos. Os pedidos que já aceitaste continuam aqui.</p>
+      )}
+
       <p aria-live="polite" className="ok">
-        {!offer &&
+        {available &&
+          !offer &&
           waiting > 0 &&
           (waiting === 1 ? 'Há 1 pedido pronto para recolher.' : `Há ${waiting} pedidos prontos para recolher.`)}
       </p>
 
-      {!offer && (
+      {available && !offer && (
         <button type="button" onClick={look}>
           Procurar pedido
         </button>

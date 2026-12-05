@@ -38,6 +38,7 @@ function mockApi(routes: Record<string, Handler>) {
 }
 
 const base: Record<string, Handler> = {
+  'GET /api/couriers/me/availability': () => Response.json({ available: true, changedAt: '2026-11-24T11:00:00Z' }),
   'GET /api/deliveries': () => Response.json([]),
   'GET /api/deliveries/waiting': () => Response.json({ count: 0 }),
 }
@@ -192,5 +193,75 @@ describe('DeliveriesPanel (US6.1, US3.7)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('DeliveriesPanel availability (US5.1)', () => {
+  const off: Handler = () => Response.json({ available: false, changedAt: null })
+
+  it('while unavailable, neither looks for orders nor counts the waiting ones', async () => {
+    const fetchMock = mockApi({ ...base, 'GET /api/couriers/me/availability': off })
+
+    render(<DeliveriesPanel token="t" />)
+
+    expect(await screen.findByRole('switch', { name: 'Disponível para receber pedidos' })).not.toBeChecked()
+    expect(screen.getByText(/Estás indisponível/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Procurar pedido' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/deliveries/waiting')).toBe(false)
+  })
+
+  it('switching on tells the API and lets the courier look for orders', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/couriers/me/availability': off,
+      'PUT /api/couriers/me/availability': () => Response.json({ available: true, changedAt: '2026-11-24T12:00:00Z' }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('switch', { name: 'Disponível para receber pedidos' }))
+
+    expect(await screen.findByRole('button', { name: 'Procurar pedido' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Disponível para receber pedidos' })).toBeChecked()
+    const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/couriers/me/availability' && init?.method === 'PUT')
+    expect(JSON.parse(put![1]!.body as string)).toEqual({ available: true })
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url === '/api/deliveries/waiting')).toBe(true),
+    )
+  })
+
+  it('switching off drops the offer but keeps the orders in hand', async () => {
+    mockApi({
+      ...base,
+      'GET /api/deliveries': () => Response.json([assigned]),
+      'POST /api/deliveries/offer': () => Response.json({ ...offer, orderId: 102 }),
+      'PUT /api/couriers/me/availability': () => Response.json({ available: false, changedAt: '2026-11-24T12:00:00Z' }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+    expect(await screen.findByRole('region', { name: 'Proposta' })).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Disponível para receber pedidos' }))
+
+    expect(await screen.findByText(/Estás indisponível/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Proposta' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Rui Matos/)).toBeInTheDocument()
+  })
+
+  it('a failed switch shows why and keeps the previous state', async () => {
+    mockApi({
+      ...base,
+      'GET /api/couriers/me/availability': off,
+      'PUT /api/couriers/me/availability': () =>
+        Response.json({ detail: 'Serviço indisponível' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('switch', { name: 'Disponível para receber pedidos' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Serviço indisponível')
+    expect(screen.getByRole('switch', { name: 'Disponível para receber pedidos' })).not.toBeChecked()
   })
 })
