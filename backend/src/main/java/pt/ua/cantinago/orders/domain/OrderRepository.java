@@ -1,6 +1,7 @@
 package pt.ua.cantinago.orders.domain;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,4 +27,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     /** US4.1: by pickup time; same time, by creation. */
     List<Order> findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(long vendorId, List<OrderStatus> statuses);
+
+    /** US11.1: orders delivered in {@code [from, to)}. */
+    List<Order> findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(Instant from, Instant to);
+
+    /** US11.1: orders created in {@code [from, to)}. */
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
+
+    /** US11.1: orders created in {@code [from, to)} that are now in {@code status}. */
+    long countByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(OrderStatus status, Instant from, Instant to);
 }
