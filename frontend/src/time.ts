@@ -1,3 +1,5 @@
+import type { ServiceWindow } from './api'
+
 const HOUR_MINUTE = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' })
 
 export function hourMinute(iso: string): string {
@@ -16,12 +18,51 @@ export function dayHourMinute(iso: string): string {
   return DATE_TIME.format(new Date(iso))
 }
 
+const LISBON_MONTH = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit' })
+
+/** The month `now` falls in on the Lisbon calendar, as `yyyy-MM` (the KPI API's months). */
+export function lisbonMonth(now: Date): string {
+  const parts = LISBON_MONTH.formatToParts(now)
+  const part = (type: string) => parts.find((p) => p.type === type)?.value
+  return `${part('year')}-${part('month')}`
+}
+
 const WEEKDAY = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit' })
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function isoDate(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 
 /** The last day orders are taken for (BR15), as the API's date and as shown to people. */
 export function nextWorkingDay(from: Date): { date: string; label: string } {
   const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1)
   while (day.getDay() === 0 || day.getDay() === 6) day.setDate(day.getDate() + 1)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return { date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, label: WEEKDAY.format(day) }
+  return { date: isoDate(day), label: WEEKDAY.format(day) }
+}
+
+const QUARTER_MS = 15 * 60_000
+/** The 30 min orders need by default (BR15), plus time to fill in the order. */
+const AHEAD_MS = 45 * 60_000
+
+/**
+ * The first time a point of sale can deliver on a day (BR15, BR16), as a datetime-local value.
+ * `date` is empty for today; the result is empty when there is no service left.
+ */
+export function suggestDelivery(windows: ServiceWindow[], date: string, now: Date): string {
+  const day = date || isoDate(now)
+  const weekday = new Date(`${day}T00:00`).getDay()
+  if (weekday === 0 || weekday === 6) return ''
+  const earliest = new Date(Math.ceil((now.getTime() + AHEAD_MS) / QUARTER_MS) * QUARTER_MS)
+  const from = `${isoDate(earliest)}T${pad(earliest.getHours())}:${pad(earliest.getMinutes())}`
+  // Values in this format sort by time.
+  for (const w of [...windows].sort((a, b) => a.opensAt.localeCompare(b.opensAt))) {
+    const opens = `${day}T${w.opensAt.slice(0, 5)}`
+    const at = from > opens ? from : opens
+    if (at <= `${day}T${w.closesAt.slice(0, 5)}`) return at
+  }
+  return ''
 }

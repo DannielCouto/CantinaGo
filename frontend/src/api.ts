@@ -61,6 +61,17 @@ interface RequestOptions {
   body?: unknown
 }
 
+type SessionRefused = (token: string) => void
+let sessionRefused: SessionRefused | null = null
+
+/** Calls the handler when the API refuses a token (expired, or signed before a restart of the backend). */
+export function onSessionRefused(handler: SessionRefused): () => void {
+  sessionRefused = handler
+  return () => {
+    if (sessionRefused === handler) sessionRefused = null
+  }
+}
+
 async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.token) headers.Authorization = `Bearer ${options.token}`
@@ -70,6 +81,7 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
 
   const res = await fetch(url, init)
   if (!res.ok) {
+    if (res.status === 401 && options.token) sessionRefused?.(options.token)
     let detail: string | undefined
     try {
       detail = ((await res.json()) as { detail?: string }).detail
@@ -412,6 +424,7 @@ export interface Offer {
 export interface CourierOrder {
   id: number
   vendorName: string
+  customerName: string
   status: OrderStatus
   lines: OrderLine[]
   location: string
@@ -461,4 +474,141 @@ export function fetchEarnings(token: string): Promise<Earnings> {
 
 export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
   return request<QueuedOrder>(path`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
+}
+
+/** US11.3: uses of the fleet on one day. */
+export interface DailyCount {
+  date: string
+  count: number
+}
+
+/** US11.3, BR9: a maintenance ticket closed after its SLA deadline. */
+export interface LateTicket {
+  id: number
+  ebikeCode: string
+  severity: Severity
+  openedAt: string
+  slaDeadline: string
+  closedAt: string
+}
+
+/** US11.1 and US11.3: the service manager's indicators for a month. Rates are 0–1, null without data. */
+export interface Kpis {
+  month: string
+  from: string
+  to: string
+  service: {
+    deliveries: number
+    averageDeliveryMinutes: number | null
+    ordersCreated: number
+    cancelled: number
+    cancellationRate: number | null
+  }
+  fleet: {
+    ebikes: number
+    availableNow: number
+    availabilityNow: number | null
+    utilisation: number | null
+    rentals: number
+    rentalsPerDay: DailyCount[]
+    ticketsClosed: number
+    ticketsWithinSla: number
+    slaCompliance: number | null
+    averageRepairMinutes: number | null
+    maxRepairMinutes: number | null
+    lateTickets: LateTicket[]
+  }
+}
+
+/** US11.1 and US11.3: the indicators for a month (YYYY-MM). */
+export async function fetchKpis(token: string, month: string): Promise<Kpis> {
+  return request<Kpis>(`/api/kpis?month=${month}`, { token })
+}
+
+export type CourierApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+/** A student's application to be a courier (US1.2), decided by the service manager (US1.3). */
+export interface CourierApplication {
+  id: number
+  userId: number
+  name: string
+  email: string
+  studentNumber: string
+  status: CourierApplicationStatus
+  appliedAt: string
+  decidedAt: string | null
+  rejectionReason: string | null
+}
+
+/** 204 means the user never applied. */
+export async function fetchMyApplication(token: string): Promise<CourierApplication | null> {
+  return (await request<CourierApplication | undefined>('/api/courier-applications/mine', { token })) ?? null
+}
+
+export function applyAsCourier(token: string, studentNumber: string): Promise<CourierApplication> {
+  return request<CourierApplication>('/api/courier-applications', { method: 'POST', token, body: { studentNumber } })
+}
+
+export function fetchPendingApplications(token: string): Promise<CourierApplication[]> {
+  return request<CourierApplication[]>('/api/courier-applications?status=PENDING', { token })
+}
+
+export function approveApplication(token: string, id: number, safetyTrainingDone: boolean): Promise<CourierApplication> {
+  return request<CourierApplication>(path`/api/courier-applications/${id}/approve`, {
+    method: 'POST',
+    token,
+    body: { safetyTrainingDone },
+  })
+}
+
+export function rejectApplication(token: string, id: number, reason: string): Promise<CourierApplication> {
+  return request<CourierApplication>(path`/api/courier-applications/${id}/reject`, { method: 'POST', token, body: { reason } })
+}
+
+/** A new token with the user's current roles, e.g. once a courier application is approved. */
+export function refreshSession(token: string): Promise<Session> {
+  return request<Session>('/api/auth/refresh', { method: 'POST', token })
+}
+
+/** Requests to one Spring route since the backend started (US11.4); SLO fields only on SLO routes. */
+export interface EndpointStats {
+  method: string
+  path: string
+  requests: number
+  serverErrors: number
+  errorRate: number | null
+  p95Ms: number | null
+  meanMs: number | null
+  maxMs: number | null
+  sloMs: number | null
+  withinSlo: number | null
+}
+
+/** The platform's health since the backend started (US11.4): API latency and errors, telemetry delay. */
+export interface TechnicalMetrics {
+  since: string
+  at: string
+  api: {
+    requests: number
+    serverErrors: number
+    errorRate: number | null
+    clientErrors: number
+    p95Ms: number | null
+    meanMs: number | null
+    maxMs: number | null
+    endpoints: EndpointStats[]
+  }
+  telemetry: {
+    readings: number
+    p95Ms: number | null
+    meanMs: number | null
+    maxMs: number | null
+    sloMs: number
+    withinSlo: number | null
+    lastReadingAt: string | null
+  }
+}
+
+export function fetchTechnicalMetrics(token: string): Promise<TechnicalMetrics> {
+  return request<TechnicalMetrics>('/api/kpis/technical', { token })
 }

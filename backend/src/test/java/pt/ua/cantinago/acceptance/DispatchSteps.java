@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pt.ua.cantinago.orders.domain.Geo;
@@ -39,6 +40,8 @@ public class DispatchSteps {
     private final Map<String, Long> orders = new HashMap<>();
     private Long current;
     private BigDecimal earningsBefore;
+    private List<Map<String, Object>> deliveries;
+    private Map<String, Object> delivery;
 
     @Dado("que o pedido {string} está pronto")
     public void orderReady(String name) {
@@ -135,6 +138,27 @@ public class DispatchSteps {
         orders.put(name, insert("PICKED_UP", userId(courier), "0000", 1.50));
         jdbc.update("UPDATE orders SET customer_id = ? WHERE id = ?", userId(customer), orders.get(name));
         current = orders.get(name);
+    }
+
+    @Quando("o estafeta {string} consulta as suas entregas")
+    public void listsDeliveries(String courier) {
+        api.login(PEOPLE.get(courier));
+        deliveries = api.asCurrent(api.client().get().uri("/api/deliveries")).retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    @Entao("a entrega do pedido {string} mostra o cliente {string}")
+    public void deliveryShowsCustomer(String name, String customer) {
+        delivery = deliveries.stream()
+                .filter(d -> ((Number) d.get("id")).longValue() == orders.get(name))
+                .findFirst().orElseThrow();
+        assertThat(delivery).containsEntry("customerName", customer);
+    }
+
+    @E("não mostra o email nem o código de entrega do cliente")
+    public void deliveryHidesEmailAndCode() {
+        assertThat(delivery).doesNotContainKey("deliveryCode");
+        assertThat(delivery.toString()).doesNotContain("@ua.test");
     }
 
     @E("o código de entrega do pedido {string} é {string}")

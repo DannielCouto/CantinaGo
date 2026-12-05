@@ -1,5 +1,6 @@
 package pt.ua.cantinago.fleet.domain;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -34,4 +35,10 @@ public interface EBikeRepository extends JpaRepository<EBike, Long> {
 
     @Query("select b.station.id from EBike b where b.code = :code")
     Long findStationIdByCode(String code);
+
+    /** US11.3: e-bikes not in {@code status}. */
+    long countByStatusNot(EBikeStatus status);
+
+    /** US11.3: e-bikes in none of {@code statuses}. */
+    long countByStatusNotIn(Collection<EBikeStatus> statuses);
 }
