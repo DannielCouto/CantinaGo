@@ -108,6 +108,26 @@ public class PaymentService {
                 Charge.ofOrder(ChargeType.REFUND, paid.get().getAmount(), orderId, clock.instant(), result)));
     }
 
+    /**
+     * SCRUM-61: refunds part of an order's payment, once. A declined refund throws, so nothing that
+     * depends on it is saved.
+     */
+    @Transactional
+    public Charge refundPart(long orderId, BigDecimal amount) {
+        Charge paid = charges.findByOrderIdAndType(orderId, ChargeType.ORDER)
+                .filter(c -> c.getStatus() == ChargeStatus.ACCEPTED)
+                .orElseThrow(() -> new IllegalStateException("Order " + orderId + " has no payment to refund"));
+        if (charges.findByOrderIdAndType(orderId, ChargeType.PARTIAL_REFUND).isPresent()
+                || charges.findByOrderIdAndType(orderId, ChargeType.REFUND).isPresent()) {
+            throw new IllegalStateException("Order " + orderId + " was already refunded");
+        }
+        GatewayResult result = gateway.refund(paid.getGatewayRef(), amount);
+        if (!result.accepted()) {
+            throw new PaymentDeclinedException(result.reason());
+        }
+        return charges.save(Charge.ofOrder(ChargeType.PARTIAL_REFUND, amount, orderId, clock.instant(), result));
+    }
+
     @Transactional(readOnly = true)
     public List<Charge> forRental(long rentalId) {
         return charges.findByRentalIdOrderById(rentalId);

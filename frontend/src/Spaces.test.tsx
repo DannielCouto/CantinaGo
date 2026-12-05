@@ -131,6 +131,7 @@ describe('Spaces (SCRUM-574)', () => {
     render(<App />)
 
     expect(screen.queryByRole('region', { name: 'Assistência às entregas' }) !== null).toBe(shown)
+    expect(screen.queryByRole('region', { name: 'Problemas reportados' }) !== null).toBe(shown)
   })
 
   it.each<Role>(['MANAGER', 'ADMIN'])('shows %s the technical metrics (SCRUM-586)', (role) => {

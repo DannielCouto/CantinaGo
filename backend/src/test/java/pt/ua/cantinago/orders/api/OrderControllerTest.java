@@ -28,6 +28,7 @@ import pt.ua.cantinago.ClockConfig;
 import pt.ua.cantinago.accounts.SecurityConfig;
 import pt.ua.cantinago.orders.OrderRejectedException;
 import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.ProblemService;
 import pt.ua.cantinago.orders.OrderService.LineRequest;
 import pt.ua.cantinago.orders.OrderService.LocationRequest;
 import pt.ua.cantinago.orders.PaymentMethod;
@@ -47,6 +48,9 @@ class OrderControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private ProblemService problems;
 
     @MockitoBean
     private OrderService orders;

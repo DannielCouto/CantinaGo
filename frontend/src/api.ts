@@ -58,6 +58,7 @@ export function path(strings: TemplateStringsArray, ...values: (string | number)
 interface RequestOptions {
   method?: string
   token?: string
+  /** Sent as JSON; FormData goes as it is (multipart, with its own boundary). */
   body?: unknown
 }
 
@@ -72,12 +73,13 @@ export function onSessionRefused(handler: SessionRefused): () => void {
   }
 }
 
-async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+async function send(url: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {}
   if (options.token) headers.Authorization = `Bearer ${options.token}`
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const form = options.body instanceof FormData
+  if (options.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const init: RequestInit = { method: options.method ?? 'GET', headers }
-  if (options.body !== undefined) init.body = JSON.stringify(options.body)
+  if (options.body !== undefined) init.body = form ? (options.body as FormData) : JSON.stringify(options.body)
 
   const res = await fetch(url, init)
   if (!res.ok) {
@@ -90,6 +92,11 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
     }
     throw new ApiError(res.status, res.statusText, detail)
   }
+  return res
+}
+
+async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+  const res = await send(url, options)
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
@@ -347,6 +354,85 @@ export interface Order {
   paymentMethod: 'MBWAY' | 'CARD' | null
   /** Given to the courier on delivery (US3.7). */
   deliveryCode: string
+  /** SCRUM-61: the customer's report on a delivered order, if any. */
+  problem?: ProblemSummary | null
+}
+
+export type ProblemStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface ProblemSummary {
+  id: number
+  status: ProblemStatus
+  refundAmount: number
+  rejectionReason: string | null
+  hasPhoto: boolean
+}
+
+/** A dish that was missing or wrong, and what it cost. */
+export interface ProblemLine {
+  productId: number
+  productName: string
+  quantity: number
+  amount: number
+}
+
+export interface Problem {
+  id: number
+  orderId: number
+  status: ProblemStatus
+  description: string
+  lines: ProblemLine[]
+  refundAmount: number
+  hasPhoto: boolean
+  reportedAt: string
+  rejectionReason: string | null
+}
+
+/** What the assistance needs to decide a report. */
+export interface PendingProblem {
+  id: number
+  orderId: number
+  vendorName: string
+  customerName: string
+  customerEmail: string
+  deliveredAt: string | null
+  description: string
+  lines: ProblemLine[]
+  refundAmount: number
+  hasPhoto: boolean
+  reportedAt: string
+}
+
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+export function reportProblem(
+  token: string,
+  orderId: number,
+  description: string,
+  items: { productId: number; quantity: number }[],
+  photo: File | null,
+): Promise<Problem> {
+  const body = new FormData()
+  body.append('report', new Blob([JSON.stringify({ description, items })], { type: 'application/json' }))
+  if (photo) body.append('photo', photo)
+  return request<Problem>(path`/api/orders/${orderId}/problem`, { method: 'POST', token, body })
+}
+
+export function fetchPendingProblems(token: string): Promise<PendingProblem[]> {
+  return request<PendingProblem[]>('/api/assistance/problems', { token })
+}
+
+export function approveProblem(token: string, id: number): Promise<Problem> {
+  return request<Problem>(path`/api/assistance/problems/${id}/approve`, { method: 'POST', token })
+}
+
+export function rejectProblem(token: string, id: number, reason: string): Promise<Problem> {
+  return request<Problem>(path`/api/assistance/problems/${id}/reject`, { method: 'POST', token, body: { reason } })
+}
+
+/** The photo needs the session, so it is fetched and shown from memory rather than linked. */
+export async function fetchProblemPhoto(token: string, id: number): Promise<Blob> {
+  return (await send(path`/api/problems/${id}/photo`, { token })).blob()
 }
 
 export interface Building {

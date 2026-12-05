@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { onSessionRefused, type Session } from './api'
 import AssistancePanel from './AssistancePanel'
+import ProblemsPanel from './ProblemsPanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -24,6 +25,7 @@ function ManagementSpace({ session }: { session: Session }) {
   return (
     <>
       {operator && <AssistancePanel token={token} />}
+      {operator && <ProblemsPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}

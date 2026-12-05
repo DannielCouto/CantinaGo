@@ -33,6 +33,7 @@ public class ScenarioReset {
         jdbc.update("UPDATE products SET sold_out = FALSE");
         jdbc.update("DELETE FROM tickets");
         jdbc.update("DELETE FROM charges");
+        jdbc.update("DELETE FROM problem_reports");
         jdbc.update("DELETE FROM orders");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");

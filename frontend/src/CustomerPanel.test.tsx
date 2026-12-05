@@ -235,4 +235,33 @@ describe('Suggested delivery time (US3.2)', () => {
 
     expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-04T13:00')
   })
+
+  it.each([
+    [null, 'Reportar problema com o pedido 101'],
+    [{ id: 9, status: 'PENDING', refundAmount: 0.8, rejectionReason: null, hasPhoto: true }, 'Problema reportado: em análise (0,80 €).'],
+    [{ id: 9, status: 'APPROVED', refundAmount: 0.8, rejectionReason: null, hasPhoto: true }, 'Reembolso de 0,80 € aprovado.'],
+    [{ id: 9, status: 'REJECTED', refundAmount: 0.8, rejectionReason: 'A sopa foi entregue', hasPhoto: false }, 'Reembolso recusado: A sopa foi entregue'],
+  ])('shows a delivered order with its problem report %# (SCRUM-61)', async (problem, text) => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem }]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+
+    if (problem) expect(card).toHaveTextContent(text)
+    else expect(within(card).getByRole('button', { name: text })).toBeInTheDocument()
+    if (problem) expect(within(card).queryByRole('button', { name: /Reportar problema/ })).not.toBeInTheDocument()
+  })
+
+  it('offers no problem report before delivery (SCRUM-61)', async () => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'PICKED_UP', problem: null }]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+
+    expect(within(card).queryByRole('button', { name: /Reportar problema/ })).not.toBeInTheDocument()
+  })
 })
