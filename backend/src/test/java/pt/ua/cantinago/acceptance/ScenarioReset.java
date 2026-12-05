@@ -35,6 +35,7 @@ public class ScenarioReset {
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM problem_reports");
         jdbc.update("DELETE FROM orders");
+        jdbc.update("DELETE FROM payout_runs");
         jdbc.update("DELETE FROM courier_availability");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
