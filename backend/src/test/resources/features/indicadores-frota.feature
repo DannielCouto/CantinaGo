@@ -5,7 +5,7 @@ Funcionalidade: Indicadores da frota
   Contexto:
     Dado que hoje é "2026-12-20T18:00:00Z"
 
-  @BR9
+  @BR9 @SCRUM-602
   Cenário: Um ticket crítico fechado depois do prazo conta contra o SLA
     Dado que em dezembro foram fechados os tickets:
       | e-bike | gravidade | aberto               | fechado              |
@@ -16,6 +16,7 @@ Funcionalidade: Indicadores da frota
     Então o cumprimento do SLA é de 50 %
     E o ticket da e-bike "EB-01" aparece fora do SLA
 
+  @SCRUM-601
   Cenário: A gestora vê os usos por dia
     Dado que em dezembro houve os usos:
       | e-bike | início               | fim                  |
