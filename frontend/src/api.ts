@@ -668,6 +668,17 @@ export function saveFreeTime(token: string, slots: FreeTimeSlot[]): Promise<Free
   return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { method: 'PUT', token, body: { slots } })
 }
 
+/** US5.3: couriers expected per weekday and hour, from their free time. */
+export interface CourierCoverage {
+  minimum: number
+  hours: number[]
+  days: { day: Weekday; counts: number[] }[]
+}
+
+export function fetchCourierCoverage(token: string): Promise<CourierCoverage> {
+  return request<CourierCoverage>('/api/kpis/couriers-per-hour', { token })
+}
+
 export type PayoutPeriod = 'WEEK' | 'MONTH'
 
 /** US9.3: one courier's payout in a run, as the manager sees it. */

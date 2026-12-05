@@ -245,4 +245,20 @@ describe('Spaces (SCRUM-574)', () => {
 
     expect(screen.queryByRole('region', { name: 'Pagamentos aos estafetas' })).not.toBeInTheDocument()
   })
+
+  it.each<Role>(['MANAGER', 'ADMIN'])('shows %s the couriers expected per hour (SCRUM-46)', (role) => {
+    logIn('Marta Ribeiro', [role])
+
+    render(<App />)
+
+    expect(screen.getByRole('region', { name: 'Estafetas previstos por hora' })).toBeInTheDocument()
+  })
+
+  it('hides the couriers expected per hour from an operator (SCRUM-46)', () => {
+    logIn('Sofia Martins', ['OPERATOR'])
+
+    render(<App />)
+
+    expect(screen.queryByRole('region', { name: 'Estafetas previstos por hora' })).not.toBeInTheDocument()
+  })
 })
