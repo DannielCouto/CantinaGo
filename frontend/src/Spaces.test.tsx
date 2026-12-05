@@ -121,4 +121,20 @@ describe('Spaces (SCRUM-574)', () => {
     expect(courierTabs()).not.toBeInTheDocument()
     expect(bikes()).toBeInTheDocument()
   })
+
+  it.each<Role>(['MANAGER', 'ADMIN'])('shows %s the technical metrics (SCRUM-586)', (role) => {
+    logIn('Marta Ribeiro', [role])
+
+    render(<App />)
+
+    expect(screen.getByRole('region', { name: 'Métricas técnicas' })).toBeInTheDocument()
+  })
+
+  it('hides the technical metrics from an operator (SCRUM-586)', () => {
+    logIn('Sofia Martins', ['OPERATOR'])
+
+    render(<App />)
+
+    expect(screen.queryByRole('region', { name: 'Métricas técnicas' })).not.toBeInTheDocument()
+  })
 })
