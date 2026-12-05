@@ -3,7 +3,9 @@ package pt.ua.cantinago.orders;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -13,8 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.OrderRules;
 import pt.ua.cantinago.backoffice.OrderRulesService;
 import pt.ua.cantinago.fleet.domain.EBikeType;
+import pt.ua.cantinago.orders.domain.BatteryRange;
 import pt.ua.cantinago.orders.domain.CourierAvailability;
 import pt.ua.cantinago.orders.domain.CourierAvailabilityRepository;
+import pt.ua.cantinago.orders.domain.GeoPoint;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
@@ -23,7 +27,7 @@ import pt.ua.cantinago.orders.domain.ProposalRepository;
 import pt.ua.cantinago.orders.domain.ProposalStatus;
 
 /**
- * Matching ready orders with available couriers (US6.1, US5.1; BR8, BR17) and delivering them (US3.7,
+ * Matching ready orders with available couriers (US6.1, US5.1, US6.3; BR8, BR17, BR18) and delivering them (US3.7,
  * US9.1).
  */
 @Service
@@ -36,15 +40,18 @@ public class DispatchService {
     private final CourierBikes bikes;
     private final OrderRulesService rules;
     private final CourierAvailabilityRepository availability;
+    private final VendorPositions vendors;
     private final Clock clock;
 
     public DispatchService(OrderRepository orders, ProposalRepository proposals, CourierBikes bikes,
-            OrderRulesService rules, CourierAvailabilityRepository availability, Clock clock) {
+            OrderRulesService rules, CourierAvailabilityRepository availability, VendorPositions vendors,
+            Clock clock) {
         this.orders = orders;
         this.proposals = proposals;
         this.bikes = bikes;
         this.rules = rules;
         this.availability = availability;
+        this.vendors = vendors;
         this.clock = clock;
     }
 
@@ -122,13 +129,59 @@ public class DispatchService {
         return (int) openTo(courierId, active).count();
     }
 
-    /** Ready orders, soonest first, neither proposed to anyone nor refused by this courier. */
+    /**
+     * Ready orders neither proposed to anyone nor refused by this courier that the e-bike's battery can
+     * finish (BR18), soonest delivery first, then nearest point of sale, then oldest (US6.3).
+     */
     private Stream<Order> openTo(long courierId, List<Proposal> active) {
+        Optional<CourierBikes.BikeInUse> bike = bikes.bikeInUse(courierId);
+        if (bike.isEmpty()) {
+            return Stream.empty();
+        }
+        OrderRules r = rules.current();
+        GeoPoint centre = new GeoPoint(r.campusLatitude(), r.campusLongitude());
+        GeoPoint from = position(courierId, bike.get(), centre);
+        Map<Long, GeoPoint> shops = vendors.all();
         Set<Long> taken = active.stream().map(Proposal::getOrderId).collect(Collectors.toSet());
         return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
                 .filter(o -> !taken.contains(o.getId()))
-                .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED));
+                .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED))
+                .map(o -> {
+                    GeoPoint shop = shops.getOrDefault(o.getVendorId(), centre);
+                    GeoPoint to = new GeoPoint(o.getLocation().getLatitude(), o.getLocation().getLongitude());
+                    double toShop = metres(from.distanceKm(shop));
+                    return new Candidate(o, toShop, metres(toShop + shop.distanceKm(to)));
+                })
+                .filter(c -> BatteryRange.canComplete(bike.get().battery(), c.tripKm(), r.kmPerBatteryPercent(),
+                        r.rangeMarginPercent()))
+                .sorted(Comparator.comparing((Candidate c) -> c.order().getDeliverAt())
+                        .thenComparingDouble(Candidate::toShopKm)
+                        .thenComparing(c -> c.order().getCreatedAt()))
+                .map(Candidate::order);
     }
+
+    /**
+     * The bike's last known position; a delivery made since then is a better guess, as telemetry may carry
+     * no position. Unknown positions count as the campus centre.
+     */
+    private GeoPoint position(long courierId, CourierBikes.BikeInUse bike, GeoPoint centre) {
+        Optional<Order> last = orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(courierId, OrderStatus.DELIVERED);
+        if (last.isPresent() && last.get().getDeliveredAt() != null
+                && (bike.positionAt() == null || last.get().getDeliveredAt().isAfter(bike.positionAt()))) {
+            return new GeoPoint(last.get().getLocation().getLatitude(), last.get().getLocation().getLongitude());
+        }
+        if (bike.latitude() == null || bike.longitude() == null) {
+            return centre;
+        }
+        return new GeoPoint(bike.latitude(), bike.longitude());
+    }
+
+    /** Distances to the metre, so that BR18 boundaries are not decided by floating-point noise. */
+    private static double metres(double km) {
+        return Math.round(km * 1000) / 1000.0;
+    }
+
+    private record Candidate(Order order, double toShopKm, double tripKm) {}
 
     /** US6.1: accept within the time limit (BR17), with a bike in use and room on it (BR8). */
     @Transactional

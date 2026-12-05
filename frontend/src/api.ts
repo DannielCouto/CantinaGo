@@ -651,6 +651,82 @@ export function cancelAssisted(token: string, orderId: number, reason: string): 
   return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
 }
 
+export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+/** US5.2: a stretch of weekly free time, times as `HH:mm`. */
+export interface FreeTimeSlot {
+  day: Weekday
+  start: string
+  end: string
+}
+
+export function fetchFreeTime(token: string): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { token })
+}
+
+export function saveFreeTime(token: string, slots: FreeTimeSlot[]): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { method: 'PUT', token, body: { slots } })
+}
+
+/** US5.3: couriers expected per weekday and hour, from their free time. */
+export interface CourierCoverage {
+  minimum: number
+  hours: number[]
+  days: { day: Weekday; counts: number[] }[]
+}
+
+export function fetchCourierCoverage(token: string): Promise<CourierCoverage> {
+  return request<CourierCoverage>('/api/kpis/couriers-per-hour', { token })
+}
+
+export type PayoutPeriod = 'WEEK' | 'MONTH'
+
+/** US9.3: one courier's payout in a run, as the manager sees it. */
+export interface CourierPayout {
+  courierId: number
+  courierName: string
+  deliveries: number
+  fees: number
+  tips: number
+  total: number
+}
+
+export interface PayoutRun {
+  id: number
+  period: PayoutPeriod
+  start: string
+  end: string
+  generatedAt: string
+  generatedBy: string
+  total: number
+  payouts: CourierPayout[]
+}
+
+/** US9.3: a payout as the courier sees it. */
+export interface MyPayout {
+  id: number
+  period: PayoutPeriod
+  start: string
+  end: string
+  generatedAt: string
+  deliveries: number
+  fees: number
+  tips: number
+  total: number
+}
+
+export function fetchPayoutRuns(token: string): Promise<PayoutRun[]> {
+  return request<PayoutRun[]>('/api/payouts', { token })
+}
+
+export function generatePayouts(token: string, period: PayoutPeriod, start: string): Promise<PayoutRun> {
+  return request<PayoutRun>('/api/payouts', { method: 'POST', token, body: { period, start } })
+}
+
+export function fetchMyPayouts(token: string): Promise<MyPayout[]> {
+  return request<MyPayout[]>('/api/payouts/me', { token })
+}
+
 export function fetchEarnings(token: string): Promise<Earnings> {
   return request<Earnings>('/api/earnings', { token })
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchEarnings, type Earnings } from './api'
-import { dayHourMinute, euros } from './time'
+import { fetchEarnings, fetchMyPayouts, type Earnings, type MyPayout } from './api'
+import { dayHourMinute, euros, periodLabel } from './time'
 
 interface Props {
   token: string
@@ -8,9 +8,24 @@ interface Props {
 
 const REFRESH_MS = 5000
 
-/** US9.1: what the courier earned per delivery, today and this month; SCRUM-60: how customers rated it. */
+/**
+ * US9.1: what the courier earned per delivery, today and this month; SCRUM-60: how customers rated it;
+ * US9.3: the payouts generated for them.
+ */
 export default function EarningsPanel({ token }: Props) {
   const [earnings, setEarnings] = useState<Earnings | null>(null)
+  const [payouts, setPayouts] = useState<MyPayout[] | null>(null)
+
+  // US9.3: payouts change only when the manager generates them; read once.
+  useEffect(() => {
+    let active = true
+    fetchMyPayouts(token)
+      .then((p) => active && setPayouts(p))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [token])
 
   useEffect(() => {
     let active = true
@@ -72,6 +87,28 @@ export default function EarningsPanel({ token }: Props) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {payouts && (
+        <>
+          <h3>Pagamentos</h3>
+          {payouts.length === 0 ? (
+            <p className="empty">Ainda não foram gerados pagamentos.</p>
+          ) : (
+            <ul className="menu" aria-label="Pagamentos">
+              {payouts.map((p) => (
+                <li key={p.id} className="dish">
+                  <div>
+                    <span className="dish-name">{periodLabel(p.period, p.start, p.end)}</span>
+                    <span className="muted dish-desc">
+                      {p.deliveries} {p.deliveries === 1 ? 'entrega' : 'entregas'} · gorjetas {euros(p.tips)}
+                    </span>
+                  </div>
+                  <span className="price">{euros(p.total)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </section>

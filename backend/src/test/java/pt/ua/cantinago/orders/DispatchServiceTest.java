@@ -41,17 +41,20 @@ class DispatchServiceTest {
     private final CourierBikes bikes = mock(CourierBikes.class);
     private final OrderRulesService rules = mock(OrderRulesService.class);
     private final CourierAvailabilityRepository availability = mock(CourierAvailabilityRepository.class);
+    private final VendorPositions vendors = mock(VendorPositions.class);
     private final MovableClock clock = new MovableClock(NOW);
     private DispatchService dispatch;
     private Order p101;
 
     @BeforeEach
     void setUp() {
-        dispatch = new DispatchService(orders, proposals, bikes, rules, availability, clock);
+        dispatch = new DispatchService(orders, proposals, bikes, rules, availability, vendors, clock);
         stubAvailability(TIAGO, Optional.of(CourierAvailability.of(TIAGO, true, NOW)));
         when(availability.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(rules.current()).thenReturn(OrderRules.defaults());
         when(bikes.typeInUse(TIAGO)).thenReturn(Optional.of(EBikeType.NORMAL));
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null, null)));
+        when(vendors.all()).thenReturn(java.util.Map.of());
         when(orders.countByCourierIdAndStatusIn(TIAGO, List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP))).thenReturn(0L);
         p101 = OrderFixtures.order(OrderStatus.READY);
         ReflectionTestUtils.setField(p101, "id", 101L);
@@ -246,6 +249,7 @@ class DispatchServiceTest {
         long other = 15L;
         when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of(live));
         when(bikes.typeInUse(other)).thenReturn(Optional.of(EBikeType.NORMAL));
+        when(bikes.bikeInUse(other)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null, null)));
         stubAvailability(other, Optional.of(CourierAvailability.of(other, true, NOW)));
         assertThat(dispatch.offer(other)).get().extracting(Proposal::getOrderId).isEqualTo(101L);
     }
@@ -333,5 +337,144 @@ class DispatchServiceTest {
         public Instant instant() {
             return now;
         }
+    }
+
+    // --- SCRUM-49 (US6.3, BR18): distance and battery ---
+
+    private static final double LAT = 40.63128;
+    private static final double LON = -8.65744;
+
+    /** A ready order at a point of sale, delivered {@code km} north of the campus centre. */
+    private static Order readyOrder(long id, long vendorId, double km, Instant deliverAt, Instant createdAt) {
+        double[] to = pt.ua.cantinago.orders.domain.Geo.pointAtDistanceNorth(LAT, LON, km);
+        Order o = new Order(7L, vendorId, "Vendor " + vendorId,
+                List.of(new pt.ua.cantinago.orders.domain.OrderLine(20L, "Sopa", new java.math.BigDecimal("1.00"), 1)),
+                pt.ua.cantinago.orders.domain.DeliveryLocation.address("Rua de Teste", to[0], to[1]), deliverAt, createdAt,
+                new java.math.BigDecimal("2.50"), "1111", "token-" + id);
+        ReflectionTestUtils.setField(o, "id", id);
+        ReflectionTestUtils.setField(o, "status", OrderStatus.READY);
+        return o;
+    }
+
+    private void bikeAtCentre(int battery) {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, battery, LAT, LON, null)));
+    }
+
+    private void vendorAt(long vendorId, double kmNorth) {
+        double[] p = pt.ua.cantinago.orders.domain.Geo.pointAtDistanceNorth(LAT, LON, kmNorth);
+        java.util.Map<Long, pt.ua.cantinago.orders.domain.GeoPoint> map = new java.util.HashMap<>(vendors.all());
+        map.put(vendorId, new pt.ua.cantinago.orders.domain.GeoPoint(p[0], p[1]));
+        when(vendors.all()).thenReturn(map);
+    }
+
+    private void ready(Order... list) {
+        when(orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY)).thenReturn(List.of(list));
+    }
+
+    /** BR18: a 5 km trip needs 6 km of range with the 20 % margin; at 0.5 km per % that is 12 %. */
+    @ParameterizedTest(name = "battery {0} % → offered {1}")
+    @CsvSource({"12, true", "11, false"})
+    void br18OffersOnlyWhatTheBatteryCanFinish(int battery, boolean offered) {
+        bikeAtCentre(battery);
+        vendorAt(2L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO).isPresent()).isEqualTo(offered);
+        assertThat(dispatch.waiting(TIAGO)).isEqualTo(offered ? 1 : 0);
+    }
+
+    /** BR18: the trip includes the ride to the point of sale, not only the delivery leg. */
+    @Test
+    void br18CountsTheRideToThePointOfSale() {
+        bikeAtCentre(12);
+        vendorAt(2L, 1.0); // 1 km out, then 4 km on to the address: 5 km in all
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW));
+        assertThat(dispatch.offer(TIAGO)).isPresent();
+
+        vendorAt(2L, -1.0); // 1 km the other way, then 6 km back past the bike: 7 km
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    @Test
+    void br18AFarPointOfSaleIsSkippedForAReachableOne() {
+        bikeAtCentre(12);
+        vendorAt(2L, -1.0); // 1 + 6 = 7 km: out of range
+        vendorAt(3L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW), readyOrder(202L, 3L, 5.0, NOW.plusSeconds(600), NOW));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(202L);
+    }
+
+    /** US6.3: for the same delivery time, the nearer point of sale first. */
+    @Test
+    void sameDeliveryTimeNearerPointOfSaleFirst() {
+        vendorAt(2L, 1.5);
+        vendorAt(3L, 0.2);
+        ready(readyOrder(201L, 2L, 1.0, NOW, NOW.minusSeconds(60)), readyOrder(202L, 3L, 1.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(202L);
+    }
+
+    /** US6.3: an order due earlier goes first even when its point of sale is farther. */
+    @Test
+    void anEarlierDeliveryTimeBeatsANearerPointOfSale() {
+        vendorAt(2L, 1.5);
+        vendorAt(3L, 0.2);
+        ready(readyOrder(202L, 3L, 1.0, NOW.plusSeconds(300), NOW), readyOrder(201L, 2L, 1.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(201L);
+    }
+
+    /** Same delivery time and distance: the order placed first. */
+    @Test
+    void sameTimeAndDistanceOldestFirst() {
+        vendorAt(2L, 0.5);
+        ready(readyOrder(202L, 2L, 1.0, NOW, NOW), readyOrder(201L, 2L, 1.0, NOW, NOW.minusSeconds(60)));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(201L);
+    }
+
+    /** Without a known position the bike counts as at the campus centre, and so does a point of sale. */
+    @Test
+    void unknownPositionsCountAsTheCampusCentre() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, null, null, null)));
+        ready(readyOrder(201L, 9L, 5.0, NOW, NOW)); // vendor 9 has no position
+        assertThat(dispatch.offer(TIAGO)).isPresent();
+    }
+
+    @Test
+    void anUnknownBikePositionCannotStretchTheRange() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 11, null, null, null)));
+        ready(readyOrder(201L, 9L, 5.0, NOW, NOW));
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    /** Review fix: telemetry carries no position yet, so a delivery made since then tells where the bike is. */
+    @Test
+    void aDeliveryMadeAfterTheLastPositionMovesTheBike() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(
+                new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, LAT, LON, NOW.minusSeconds(3600))));
+        Order last = readyOrder(150L, 2L, 4.0, NOW.minusSeconds(1200), NOW.minusSeconds(3000));
+        ReflectionTestUtils.setField(last, "deliveredAt", NOW.minusSeconds(600));
+        when(orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(TIAGO, OrderStatus.DELIVERED))
+                .thenReturn(Optional.of(last));
+        vendorAt(2L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW)); // 4 km back to the shop, then 5 km: out of range at 12 %
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    @Test
+    void aDeliveryOlderThanTheLastPositionDoesNotMoveTheBike() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(
+                new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, LAT, LON, NOW.minusSeconds(3600))));
+        Order last = readyOrder(150L, 2L, 4.0, NOW.minusSeconds(9000), NOW.minusSeconds(9000));
+        ReflectionTestUtils.setField(last, "deliveredAt", NOW.minusSeconds(7200));
+        when(orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(TIAGO, OrderStatus.DELIVERED))
+                .thenReturn(Optional.of(last));
+        vendorAt(2L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO)).isPresent();
     }
 }
