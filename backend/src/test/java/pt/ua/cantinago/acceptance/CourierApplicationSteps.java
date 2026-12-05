@@ -38,6 +38,10 @@ public class CourierApplicationSteps {
 
     @Quando("se candidata a estafeta com o número {string}")
     public void applies(String number) {
+        // Before the request, so the application is cleaned up even if a later step fails.
+        if (api.currentEmail() != null) {
+            touch(api.currentEmail());
+        }
         ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().post().uri("/api/courier-applications")
                 .body(Map.of("studentNumber", number))).retrieve().toEntity(Api.MAP);
         api.remember(res.getStatusCode(), res.getBody());
@@ -45,7 +49,6 @@ public class CourierApplicationSteps {
 
     @Dado("que {string} se candidatou a estafeta")
     public void hasApplied(String email) {
-        touch(email);
         api.login(email);
         applies("104512");
         assertThat(api.lastStatus().value()).isEqualTo(201);
@@ -55,7 +58,6 @@ public class CourierApplicationSteps {
     public void ownApplicationIs(String status) {
         assertThat(api.lastStatus().value()).isEqualTo(201);
         assertThat(api.lastBody()).containsEntry("status", status);
-        touch(api.lastBody().get("email").toString());
     }
 
     @Quando("{string} procura um pedido para entregar")
