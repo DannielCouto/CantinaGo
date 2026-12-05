@@ -21,9 +21,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * shared by the whole context, so the assertions compare before and after.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cantinago.mqtt.enabled=false", "cantinago.reservations.expiry-check=3600000"})
+        properties = {"cantinago.mqtt.enabled=false", "cantinago.reservations.expiry-check=3600000",
+            "cantinago.demo-password=" + TechnicalMetricsIT.PASSWORD})
 @Testcontainers
 class TechnicalMetricsIT {
+
+    static final String PASSWORD = "metrics-it-pw";
 
     @Container
     @ServiceConnection
@@ -68,6 +71,24 @@ class TechnicalMetricsIT {
                 .isEqualTo(1);
         assertThat(after.api().requests() - before.api().requests()).isEqualTo(3);
         assertThat(after.api().clientErrors() - before.api().clientErrors()).isEqualTo(1);
+    }
+
+    /** An unknown path reaches Spring's static resource fallback; it must not show up as a route of its own. */
+    @Test
+    void unknownPathOfASignedInUserCountsAsOutros() {
+        Map<String, Object> login = client().post().uri("/api/auth/login")
+                .body(Map.of("email", "marta@ua.test", "password", PASSWORD))
+                .retrieve().body(new ParameterizedTypeReference<>() {});
+        String token = (String) login.get("token");
+        TechnicalMetrics before = service.metrics();
+
+        client().get().uri("/api/nope").header("Authorization", "Bearer " + token).retrieve().toBodilessEntity();
+        TechnicalMetrics after = service.metrics();
+
+        assertThat(route(after, "GET", "outros").requests() - route(before, "GET", "outros").requests())
+                .isEqualTo(1);
+        assertThat(after.api().endpoints()).extracting(EndpointStats::path)
+                .allMatch(p -> p.startsWith("/api/") || p.equals("outros"));
     }
 
     @Test

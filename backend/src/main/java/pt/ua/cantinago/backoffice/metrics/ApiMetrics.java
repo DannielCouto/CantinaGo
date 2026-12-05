@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,11 @@ public class ApiMetrics {
 
     static final String OTHER = "outros";
     static final int OTHER_ROUTES_SHOWN = 10;
+    /** Entries besides "outros" (one per method). Requests arrive before authentication: keep it bounded. */
+    static final int MAX_ROUTES = 200;
+    static final String OTHER_METHOD = "OTHER";
+
+    private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
 
     /** SLO1, SLO3 and SLO4: p95 targets in ms, in the order they are listed. */
     private static final Map<String, Long> SLO_MS = sloTargets();
@@ -34,11 +40,25 @@ public class ApiMetrics {
         return targets;
     }
 
-    /** One request; {@code route} is null when Spring matched none (404, or refused by security). */
+    /**
+     * One request; {@code route} is null when Spring matched none (refused by security). A route outside
+     * {@code /api/} (Spring's static resource fallback "/**" for unknown paths) also counts as "outros";
+     * unknown methods count as "OTHER"; once {@link #MAX_ROUTES} entries exist, new ones go to "outros".
+     */
     public void record(String method, String route, int status, Duration duration) {
-        String path = route != null ? route : OTHER;
-        routes.computeIfAbsent(method + " " + path, k -> new Route(method, path)).counts.add(status, duration);
+        String m = METHODS.contains(method) ? method : OTHER_METHOD;
+        String path = route != null && route.startsWith("/api/") ? route : OTHER;
+        if (routes.size() >= MAX_ROUTES && !routes.containsKey(m + " " + path)) {
+            path = OTHER;
+        }
+        String p = path;
+        routes.computeIfAbsent(m + " " + p, k -> new Route(m, p)).counts.add(status, duration);
         total.add(status, duration);
+    }
+
+    /** The number of distinct method + route entries kept. */
+    int routeCount() {
+        return routes.size();
     }
 
     public ApiStats snapshot() {

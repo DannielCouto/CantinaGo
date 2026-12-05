@@ -24,4 +24,4 @@ Funcionalidade: Métricas técnicas da plataforma
     E que as métricas técnicas foram consultadas
     Quando o simulador envia para a e-bike "EB-07" uma leitura feita há 2 segundos
     E as métricas técnicas são consultadas
-    Então há mais 1 leitura de telemetria e o atraso máximo é de pelo menos 2 s
+    Então há mais 1 leitura de telemetria, com um atraso de 2 s

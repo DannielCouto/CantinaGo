@@ -104,4 +104,35 @@ class ApiMetricsTest {
         assertThat(stats.p95Ms()).isEqualTo(50L);
         assertThat(stats.errorRate()).isEqualTo(0.0);
     }
+
+    /** Any client can send any method token, before authentication: unknown ones share one entry. */
+    @Test
+    void unknownMethodsShareOneEntry() {
+        for (int i = 0; i < 1000; i++) {
+            metrics.record("FOO" + i, "/api/vendors", 400, MS3);
+        }
+
+        assertThat(metrics.routeCount()).isEqualTo(1);
+        assertThat(route(metrics.snapshot(), "OTHER", "/api/vendors").requests()).isEqualTo(1000);
+    }
+
+    /** Spring's static resource fallback reports "/**" for unknown paths: that is not an API route. */
+    @Test
+    void routeOutsideTheApiCountsAsOutros() {
+        metrics.record("GET", "/**", 404, MS3);
+
+        assertThat(route(metrics.snapshot(), "GET", "outros").requests()).isEqualTo(1);
+    }
+
+    @Test
+    void routesAreCappedAndTheRestCountAsOutros() {
+        for (int i = 0; i < ApiMetrics.MAX_ROUTES + 50; i++) {
+            metrics.record("GET", "/api/route" + i, 200, MS3);
+        }
+
+        // The cap, plus the one "outros" entry the overflow goes to.
+        assertThat(metrics.routeCount()).isEqualTo(ApiMetrics.MAX_ROUTES + 1);
+        assertThat(metrics.snapshot().requests()).isEqualTo(ApiMetrics.MAX_ROUTES + 50);
+        assertThat(route(metrics.snapshot(), "GET", "outros").requests()).isEqualTo(50);
+    }
 }

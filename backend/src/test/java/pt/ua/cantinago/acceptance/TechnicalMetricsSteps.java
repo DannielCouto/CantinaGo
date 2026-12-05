@@ -1,6 +1,7 @@
 package pt.ua.cantinago.acceptance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import io.cucumber.java.pt.Dado;
@@ -95,12 +96,18 @@ public class TechnicalMetricsSteps {
         assertThat(api.lastBody().get("since")).isNotNull();
     }
 
-    @Entao("há mais {int} leitura de telemetria e o atraso máximo é de pelo menos {int} s")
+    /** The total delay (mean × readings) grew by exactly that reading's delay: TestClock does not tick. */
+    @Entao("há mais {int} leitura de telemetria, com um atraso de {int} s")
     public void moreTelemetryReadings(int more, int seconds) {
         assertThat(api.lastStatus().value()).isEqualTo(200);
         Map<String, Object> now = telemetry(api.lastBody());
         assertThat(number(now, "readings") - number(telemetry(before), "readings")).isEqualTo(more);
-        assertThat(((Number) now.get("maxMs")).doubleValue()).isGreaterThanOrEqualTo(seconds * 1000.0);
+        assertThat(totalDelayMs(now) - totalDelayMs(telemetry(before))).isCloseTo(seconds * 1000.0, within(1.0));
+    }
+
+    private static double totalDelayMs(Map<String, Object> telemetry) {
+        Object mean = telemetry.get("meanMs");
+        return mean == null ? 0 : ((Number) mean).doubleValue() * number(telemetry, "readings");
     }
 
     @SuppressWarnings("unchecked")
