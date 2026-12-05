@@ -38,12 +38,14 @@ class PayoutServiceTest {
 
     private final OrderRepository orders = mock(OrderRepository.class);
     private final PayoutRunRepository runs = mock(PayoutRunRepository.class);
+    private final pt.ua.cantinago.orders.domain.CourierPayoutRepository courierPayouts =
+            mock(pt.ua.cantinago.orders.domain.CourierPayoutRepository.class);
     private PayoutService service;
     private final AtomicLong ids = new AtomicLong(500);
 
     @BeforeEach
     void setUp() {
-        service = new PayoutService(orders, runs, Clock.fixed(DEC_5, ZoneOffset.UTC));
+        service = new PayoutService(orders, runs, courierPayouts, Clock.fixed(DEC_5, ZoneOffset.UTC));
         when(runs.saveAndFlush(any())).thenAnswer(inv -> {
             PayoutRun run = inv.getArgument(0);
             ReflectionTestUtils.setField(run, "id", 1L);
@@ -131,5 +133,13 @@ class PayoutServiceTest {
         assertThatThrownBy(() -> service.generate(PayoutPeriod.Kind.MONTH, NOVEMBER, MARTA))
                 .isInstanceOf(PeriodAlreadyPaidException.class);
         verify(runs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aCourierSeesTheirOwnPayouts() {
+        when(courierPayouts.findByCourierIdOrderByRunPeriodStartDescIdDesc(TIAGO)).thenReturn(List.of());
+
+        assertThat(service.mine(TIAGO)).isEmpty();
+        verify(courierPayouts).findByCourierIdOrderByRunPeriodStartDescIdDesc(TIAGO);
     }
 }

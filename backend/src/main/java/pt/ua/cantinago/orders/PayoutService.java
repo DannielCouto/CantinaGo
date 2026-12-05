@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.orders.domain.CourierPayout;
+import pt.ua.cantinago.orders.domain.CourierPayoutRepository;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.PayoutPeriod;
@@ -21,11 +22,14 @@ public class PayoutService {
 
     private final OrderRepository orders;
     private final PayoutRunRepository runs;
+    private final CourierPayoutRepository courierPayouts;
     private final Clock clock;
 
-    public PayoutService(OrderRepository orders, PayoutRunRepository runs, Clock clock) {
+    public PayoutService(OrderRepository orders, PayoutRunRepository runs, CourierPayoutRepository courierPayouts,
+            Clock clock) {
         this.orders = orders;
         this.runs = runs;
+        this.courierPayouts = courierPayouts;
         this.clock = clock;
     }
 
@@ -57,5 +61,11 @@ public class PayoutService {
     @Transactional(readOnly = true)
     public List<PayoutRun> runs() {
         return runs.findAllByOrderByPeriodStartDescIdDesc();
+    }
+
+    /** The courier's own payouts, newest period first (scenario C5). */
+    @Transactional(readOnly = true)
+    public List<CourierPayout> mine(long courierId) {
+        return courierPayouts.findByCourierIdOrderByRunPeriodStartDescIdDesc(courierId);
     }
 }
