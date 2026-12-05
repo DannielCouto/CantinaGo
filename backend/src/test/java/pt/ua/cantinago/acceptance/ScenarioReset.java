@@ -24,7 +24,7 @@ public class ScenarioReset {
     @Before(order = 0)
     public void snapshotFleetOnce() {
         if (seededFleet == null) {
-            seededFleet = jdbc.queryForList("SELECT id, status, battery, station_id, locked, latitude, longitude FROM ebikes");
+            seededFleet = jdbc.queryForList("SELECT id, status, battery, station_id, locked, latitude, longitude, last_telemetry_at FROM ebikes");
         }
     }
 
@@ -44,9 +44,9 @@ public class ScenarioReset {
                 .forEach(id -> jdbc.update("DELETE FROM ebikes WHERE id = ?", id));
         for (Map<String, Object> bike : seededFleet) {
             jdbc.update("UPDATE ebikes SET status = ?, battery = ?, station_id = ?, locked = ?,"
-                            + " latitude = ?, longitude = ?, maintenance_pending = FALSE WHERE id = ?",
+                            + " latitude = ?, longitude = ?, last_telemetry_at = ?, maintenance_pending = FALSE WHERE id = ?",
                     bike.get("status"), bike.get("battery"), bike.get("station_id"), bike.get("locked"),
-                    bike.get("latitude"), bike.get("longitude"), bike.get("id"));
+                    bike.get("latitude"), bike.get("longitude"), bike.get("last_telemetry_at"), bike.get("id"));
         }
         clock.reset();
         gateway.decline(false);

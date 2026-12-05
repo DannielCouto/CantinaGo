@@ -59,9 +59,9 @@ public class DispatchSteps {
     @Dado("que a e-bike do estafeta {string} está junto a {string} com {int} % de bateria")
     public void bikeAt(String courier, String vendor, int battery) {
         Map<String, Object> at = jdbc.queryForMap("SELECT latitude, longitude FROM vendors WHERE name = ?", vendor);
-        int updated = jdbc.update("UPDATE ebikes SET battery = ?, latitude = ?, longitude = ? WHERE id ="
-                        + " (SELECT ebike_id FROM rentals WHERE courier_id = ? AND ended_at IS NULL)",
-                battery, at.get("latitude"), at.get("longitude"), userId(courier));
+        int updated = jdbc.update("UPDATE ebikes SET battery = ?, latitude = ?, longitude = ?, last_telemetry_at = ?"
+                        + " WHERE id = (SELECT ebike_id FROM rentals WHERE courier_id = ? AND ended_at IS NULL)",
+                battery, at.get("latitude"), at.get("longitude"), Timestamp.from(clock.instant()), userId(courier));
         assertThat(updated).isEqualTo(1);
     }
 

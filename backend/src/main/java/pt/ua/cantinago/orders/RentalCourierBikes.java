@@ -1,5 +1,6 @@
 package pt.ua.cantinago.orders;
 
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import pt.ua.cantinago.fleet.FleetService;
@@ -24,18 +25,22 @@ public class RentalCourierBikes implements CourierBikes {
         return rentals.findActiveRental(courierId).map(r -> fleet.typeOf(r.getEbikeId()));
     }
 
-    /** Where telemetry last put the bike, else the station where the use started. */
+    /**
+     * Where telemetry put the bike during this use, else the station where the use started: a position
+     * reported before the use is stale, the bike was docked since.
+     */
     @Override
     public Optional<BikeInUse> bikeInUse(long courierId) {
         return rentals.findActiveRental(courierId).flatMap(r -> fleet.findEBike(r.getEbikeId()).map(b -> {
-            Double lat = b.getLatitude();
-            Double lon = b.getLongitude();
-            if ((lat == null || lon == null) && r.getStartStationId() != null) {
-                Optional<Station> start = fleet.findStation(r.getStartStationId());
-                lat = start.map(Station::getLatitude).orElse(null);
-                lon = start.map(Station::getLongitude).orElse(null);
+            Instant reported = b.getLastTelemetryAt();
+            if (b.getLatitude() != null && b.getLongitude() != null && reported != null
+                    && !reported.isBefore(r.getStartedAt())) {
+                return new BikeInUse(b.getType(), b.getBattery(), b.getLatitude(), b.getLongitude(), reported);
             }
-            return new BikeInUse(b.getType(), b.getBattery(), lat, lon);
+            Optional<Station> start = r.getStartStationId() == null ? Optional.empty()
+                    : fleet.findStation(r.getStartStationId());
+            return new BikeInUse(b.getType(), b.getBattery(), start.map(Station::getLatitude).orElse(null),
+                    start.map(Station::getLongitude).orElse(null), r.getStartedAt());
         }));
     }
 }

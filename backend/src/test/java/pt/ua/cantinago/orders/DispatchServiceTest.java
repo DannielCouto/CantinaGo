@@ -53,7 +53,7 @@ class DispatchServiceTest {
         when(availability.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(rules.current()).thenReturn(OrderRules.defaults());
         when(bikes.typeInUse(TIAGO)).thenReturn(Optional.of(EBikeType.NORMAL));
-        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null)));
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null, null)));
         when(vendors.all()).thenReturn(java.util.Map.of());
         when(orders.countByCourierIdAndStatusIn(TIAGO, List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP))).thenReturn(0L);
         p101 = OrderFixtures.order(OrderStatus.READY);
@@ -249,7 +249,7 @@ class DispatchServiceTest {
         long other = 15L;
         when(proposals.findByStatus(ProposalStatus.ACTIVE)).thenReturn(List.of(live));
         when(bikes.typeInUse(other)).thenReturn(Optional.of(EBikeType.NORMAL));
-        when(bikes.bikeInUse(other)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null)));
+        when(bikes.bikeInUse(other)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 100, null, null, null)));
         stubAvailability(other, Optional.of(CourierAvailability.of(other, true, NOW)));
         assertThat(dispatch.offer(other)).get().extracting(Proposal::getOrderId).isEqualTo(101L);
     }
@@ -357,7 +357,7 @@ class DispatchServiceTest {
     }
 
     private void bikeAtCentre(int battery) {
-        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, battery, LAT, LON)));
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, battery, LAT, LON, null)));
     }
 
     private void vendorAt(long vendorId, double kmNorth) {
@@ -437,15 +437,44 @@ class DispatchServiceTest {
     /** Without a known position the bike counts as at the campus centre, and so does a point of sale. */
     @Test
     void unknownPositionsCountAsTheCampusCentre() {
-        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, null, null)));
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, null, null, null)));
         ready(readyOrder(201L, 9L, 5.0, NOW, NOW)); // vendor 9 has no position
         assertThat(dispatch.offer(TIAGO)).isPresent();
     }
 
     @Test
     void anUnknownBikePositionCannotStretchTheRange() {
-        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 11, null, null)));
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(new CourierBikes.BikeInUse(EBikeType.NORMAL, 11, null, null, null)));
         ready(readyOrder(201L, 9L, 5.0, NOW, NOW));
         assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    /** Review fix: telemetry carries no position yet, so a delivery made since then tells where the bike is. */
+    @Test
+    void aDeliveryMadeAfterTheLastPositionMovesTheBike() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(
+                new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, LAT, LON, NOW.minusSeconds(3600))));
+        Order last = readyOrder(150L, 2L, 4.0, NOW.minusSeconds(1200), NOW.minusSeconds(3000));
+        ReflectionTestUtils.setField(last, "deliveredAt", NOW.minusSeconds(600));
+        when(orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(TIAGO, OrderStatus.DELIVERED))
+                .thenReturn(Optional.of(last));
+        vendorAt(2L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW)); // 4 km back to the shop, then 5 km: out of range at 12 %
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    @Test
+    void aDeliveryOlderThanTheLastPositionDoesNotMoveTheBike() {
+        when(bikes.bikeInUse(TIAGO)).thenReturn(Optional.of(
+                new CourierBikes.BikeInUse(EBikeType.NORMAL, 12, LAT, LON, NOW.minusSeconds(3600))));
+        Order last = readyOrder(150L, 2L, 4.0, NOW.minusSeconds(9000), NOW.minusSeconds(9000));
+        ReflectionTestUtils.setField(last, "deliveredAt", NOW.minusSeconds(7200));
+        when(orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(TIAGO, OrderStatus.DELIVERED))
+                .thenReturn(Optional.of(last));
+        vendorAt(2L, 0);
+        ready(readyOrder(201L, 2L, 5.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO)).isPresent();
     }
 }

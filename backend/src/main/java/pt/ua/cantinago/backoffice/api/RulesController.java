@@ -3,6 +3,7 @@ package pt.ua.cantinago.backoffice.api;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -41,7 +42,8 @@ public class RulesController {
             @Min(1) int maxOrdersNormalBike,
             @Min(1) int maxOrdersCargoBike,
             @Min(1) int acceptSeconds,
-            @NotNull @DecimalMin("0.01") BigDecimal kmPerBatteryPercent,
+            @NotNull @DecimalMin("0.01") @DecimalMax("999.99") @Digits(integer = 3, fraction = 2)
+                    BigDecimal kmPerBatteryPercent,
             @Min(0) int rangeMarginPercent) {
 
         OrderRules toRules() {

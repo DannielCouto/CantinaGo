@@ -140,9 +140,7 @@ public class DispatchService {
         }
         OrderRules r = rules.current();
         GeoPoint centre = new GeoPoint(r.campusLatitude(), r.campusLongitude());
-        GeoPoint from = bike.get().latitude() == null || bike.get().longitude() == null
-                ? centre
-                : new GeoPoint(bike.get().latitude(), bike.get().longitude());
+        GeoPoint from = position(courierId, bike.get(), centre);
         Map<Long, GeoPoint> shops = vendors.all();
         Set<Long> taken = active.stream().map(Proposal::getOrderId).collect(Collectors.toSet());
         return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
@@ -160,6 +158,22 @@ public class DispatchService {
                         .thenComparingDouble(Candidate::toShopKm)
                         .thenComparing(c -> c.order().getCreatedAt()))
                 .map(Candidate::order);
+    }
+
+    /**
+     * The bike's last known position; a delivery made since then is a better guess, as telemetry may carry
+     * no position. Unknown positions count as the campus centre.
+     */
+    private GeoPoint position(long courierId, CourierBikes.BikeInUse bike, GeoPoint centre) {
+        Optional<Order> last = orders.findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(courierId, OrderStatus.DELIVERED);
+        if (last.isPresent() && last.get().getDeliveredAt() != null
+                && (bike.positionAt() == null || last.get().getDeliveredAt().isAfter(bike.positionAt()))) {
+            return new GeoPoint(last.get().getLocation().getLatitude(), last.get().getLocation().getLongitude());
+        }
+        if (bike.latitude() == null || bike.longitude() == null) {
+            return centre;
+        }
+        return new GeoPoint(bike.latitude(), bike.longitude());
     }
 
     /** Distances to the metre, so that BR18 boundaries are not decided by floating-point noise. */

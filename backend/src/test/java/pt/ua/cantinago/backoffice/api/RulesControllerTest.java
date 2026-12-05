@@ -126,7 +126,10 @@ class RulesControllerTest {
         for (String body : new String[] {
             ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":0"),
             ORDER_BODY.replace("\"rangeMarginPercent\":25", "\"rangeMarginPercent\":-1"),
-            ORDER_BODY.replace(",\"kmPerBatteryPercent\":0.4", "")}) {
+            ORDER_BODY.replace(",\"kmPerBatteryPercent\":0.4", ""),
+            // review fix: values the column cannot hold are 400, not a 500 from the database
+            ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":1000"),
+            ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":0.015")}) {
             mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())

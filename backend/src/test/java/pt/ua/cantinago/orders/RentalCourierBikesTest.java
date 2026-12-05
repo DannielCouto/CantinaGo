@@ -38,14 +38,23 @@ class RentalCourierBikesTest {
         riding();
         bike.applyTelemetry(58, 40.6300, -8.6580, false, T);
 
-        assertThat(adapter.bikeInUse(TIAGO)).contains(new CourierBikes.BikeInUse(EBikeType.CARGO, 58, 40.6300, -8.6580));
+        assertThat(adapter.bikeInUse(TIAGO)).contains(new CourierBikes.BikeInUse(EBikeType.CARGO, 58, 40.6300, -8.6580, T));
     }
 
     @Test
     void withoutTelemetryTheBikeIsWhereTheUseStarted() {
         riding();
 
-        assertThat(adapter.bikeInUse(TIAGO)).contains(new CourierBikes.BikeInUse(EBikeType.CARGO, 64, 40.6237, -8.6575));
+        assertThat(adapter.bikeInUse(TIAGO)).contains(new CourierBikes.BikeInUse(EBikeType.CARGO, 64, 40.6237, -8.6575, T));
+    }
+
+    /** Review fix: a position reported before this use started is stale; the bike was docked since. */
+    @Test
+    void aPositionFromBeforeTheUseIsIgnored() {
+        riding();
+        bike.applyTelemetry(58, 40.6400, -8.6400, false, T.minusSeconds(86_400));
+
+        assertThat(adapter.bikeInUse(TIAGO)).contains(new CourierBikes.BikeInUse(EBikeType.CARGO, 58, 40.6237, -8.6575, T));
     }
 
     @Test

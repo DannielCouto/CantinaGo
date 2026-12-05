@@ -12,5 +12,6 @@ public interface CourierBikes {
     /** The e-bike in use with its battery and last known position (null when unknown). */
     Optional<BikeInUse> bikeInUse(long courierId);
 
-    record BikeInUse(EBikeType type, int battery, Double latitude, Double longitude) {}
+    /** {@code positionAt}: when the bike was known to be at that position (null when unknown). */
+    record BikeInUse(EBikeType type, int battery, Double latitude, Double longitude, java.time.Instant positionAt) {}
 }
