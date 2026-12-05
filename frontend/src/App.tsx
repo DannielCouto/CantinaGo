@@ -11,6 +11,7 @@ import RulesPanel from './RulesPanel'
 import SpaceChooser from './SpaceChooser'
 import StaffPanel from './StaffPanel'
 import StationBrowser from './StationBrowser'
+import TechnicalMetricsPanel from './TechnicalMetricsPanel'
 import TechnicianPanel from './TechnicianPanel'
 import TicketsPanel from './TicketsPanel'
 import { loadSession, loadSpace, saveSession, saveSpace } from './session'
@@ -20,10 +21,12 @@ function ManagementSpace({ session }: { session: Session }) {
   const { token, user } = session
   const operator = user.roles.includes('OPERATOR')
   const manager = user.roles.includes('MANAGER')
+  const admin = user.roles.includes('ADMIN')
   return (
     <>
       {manager && <CourierApplicationsPanel token={token} />}
       {manager && <RulesPanel token={token} />}
+      {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
       {(operator || manager) && <FleetPanel token={token} canManage={operator} />}
