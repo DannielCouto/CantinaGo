@@ -475,3 +475,46 @@ export function fetchEarnings(token: string): Promise<Earnings> {
 export function pickUpOrder(token: string, orderId: number, pickupToken: string): Promise<QueuedOrder> {
   return request<QueuedOrder>(path`/api/orders/${orderId}/pickup`, { method: 'POST', token, body: { token: pickupToken } })
 }
+
+/** Requests to one Spring route since the backend started (US11.4); SLO fields only on SLO routes. */
+export interface EndpointStats {
+  method: string
+  path: string
+  requests: number
+  serverErrors: number
+  errorRate: number | null
+  p95Ms: number | null
+  meanMs: number | null
+  maxMs: number | null
+  sloMs: number | null
+  withinSlo: number | null
+}
+
+/** The platform's health since the backend started (US11.4): API latency and errors, telemetry delay. */
+export interface TechnicalMetrics {
+  since: string
+  at: string
+  api: {
+    requests: number
+    serverErrors: number
+    errorRate: number | null
+    clientErrors: number
+    p95Ms: number | null
+    meanMs: number | null
+    maxMs: number | null
+    endpoints: EndpointStats[]
+  }
+  telemetry: {
+    readings: number
+    p95Ms: number | null
+    meanMs: number | null
+    maxMs: number | null
+    sloMs: number
+    withinSlo: number | null
+    lastReadingAt: string | null
+  }
+}
+
+export function fetchTechnicalMetrics(token: string): Promise<TechnicalMetrics> {
+  return request<TechnicalMetrics>('/api/kpis/technical', { token })
+}

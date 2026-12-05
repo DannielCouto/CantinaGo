@@ -22,12 +22,15 @@ public class TelemetryHandler {
     private final JsonMapper json;
     private final FleetService fleet;
     private final MaintenanceService maintenance;
+    private final TelemetryLagRecorder lag;
     private final Clock clock;
 
-    public TelemetryHandler(JsonMapper json, FleetService fleet, MaintenanceService maintenance, Clock clock) {
+    public TelemetryHandler(JsonMapper json, FleetService fleet, MaintenanceService maintenance,
+            TelemetryLagRecorder lag, Clock clock) {
         this.json = json;
         this.fleet = fleet;
         this.maintenance = maintenance;
+        this.lag = lag;
         this.clock = clock;
     }
 
@@ -44,6 +47,9 @@ public class TelemetryHandler {
                 || reading.battery() < 0 || reading.battery() > 100) {
             log.warn("Dropping invalid telemetry reading: {}", reading);
             return false;
+        }
+        if (reading.timestamp() != null) {
+            lag.record(reading.timestamp()); // US11.4: SLO2 delay, for any valid reading
         }
         Instant at = reading.timestamp() != null ? reading.timestamp() : clock.instant();
         boolean applied = fleet.applyTelemetry(

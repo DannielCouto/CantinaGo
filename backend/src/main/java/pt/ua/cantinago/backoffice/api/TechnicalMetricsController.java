@@ -1,0 +1,26 @@
+package pt.ua.cantinago.backoffice.api;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.backoffice.metrics.TechnicalMetrics;
+import pt.ua.cantinago.backoffice.metrics.TechnicalMetricsService;
+
+/** US11.4: API latency, error rate and telemetry delay, for the service manager and the admin. */
+@RestController
+@RequestMapping("/api/kpis/technical")
+public class TechnicalMetricsController {
+
+    private final TechnicalMetricsService service;
+
+    public TechnicalMetricsController(TechnicalMetricsService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
+    public TechnicalMetrics metrics() {
+        return service.metrics();
+    }
+}
