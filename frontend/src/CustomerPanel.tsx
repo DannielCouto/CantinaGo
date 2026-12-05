@@ -9,9 +9,12 @@ import {
   type Order,
   type OrderLocation,
   type OrderStatus,
+  type ProblemSummary,
   type Product,
   type Vendor,
 } from './api'
+import RatingForm from './RatingForm'
+import ProblemForm from './ProblemForm'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
 import { dayHourMinute, euros, suggestDelivery } from './time'
@@ -35,6 +38,13 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   PICKED_UP: 'Recolhido',
   DELIVERED: 'Entregue',
   CANCELLED: 'Cancelado',
+}
+
+/** SCRUM-61 */
+function problemText(p: ProblemSummary): string {
+  if (p.status === 'APPROVED') return `Reembolso de ${euros(p.refundAmount)} aprovado.`
+  if (p.status === 'REJECTED') return `Reembolso recusado: ${p.rejectionReason ?? ''}`
+  return `Problema reportado: em análise (${euros(p.refundAmount)}).`
 }
 
 function message(err: unknown) {
@@ -298,6 +308,34 @@ export default function CustomerPanel({ token }: Props) {
               Código de entrega: <strong>{o.deliveryCode}</strong>
             </p>
           )}
+          {o.status === 'DELIVERED' && !o.problem && (
+            <ProblemForm
+              token={token}
+              order={o}
+              onReported={(p) =>
+                setOrders((list) =>
+                  list.map((x) =>
+                    x.id === o.id
+                      ? { ...x, problem: { id: p.id, status: p.status, refundAmount: p.refundAmount, rejectionReason: null, hasPhoto: p.hasPhoto } }
+                      : x,
+                  ),
+                )
+              }
+            />
+          )}
+          {o.status === 'DELIVERED' && !o.rating && (
+            <RatingForm
+              token={token}
+              orderId={o.id}
+              onRated={(rated) => setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, rating: rated.rating } : x)))}
+            />
+          )}
+          {o.rating && (
+            <p className="muted">
+              A tua avaliação: {o.rating.stars} de 5 estrelas <span aria-hidden="true">{'★'.repeat(o.rating.stars)}</span>
+            </p>
+          )}
+          {o.problem && <p className={o.problem.status === 'REJECTED' ? 'error' : 'ok'}>{problemText(o.problem)}</p>}
         </section>
       ))}
     </section>

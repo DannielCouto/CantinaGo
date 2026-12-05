@@ -2,6 +2,8 @@ package pt.ua.cantinago.orders.api;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -16,8 +18,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.domain.UserAccount;
+import pt.ua.cantinago.orders.AssistanceService;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
+import pt.ua.cantinago.orders.domain.IncidentKind;
 import pt.ua.cantinago.orders.domain.Order;
 
 /** The courier takes orders (US6.1), delivers them (US3.7) and sees the earnings (US9.1). */
@@ -26,10 +30,12 @@ import pt.ua.cantinago.orders.domain.Order;
 public class DeliveryController {
 
     private final DispatchService dispatch;
+    private final AssistanceService assistance;
     private final AccountService accounts;
 
-    public DeliveryController(DispatchService dispatch, AccountService accounts) {
+    public DeliveryController(DispatchService dispatch, AssistanceService assistance, AccountService accounts) {
         this.dispatch = dispatch;
+        this.assistance = assistance;
         this.accounts = accounts;
     }
 
@@ -39,6 +45,8 @@ public class DeliveryController {
     public record WaitingDto(int count) {}
 
     public record DeliverRequest(@NotBlank String code) {}
+
+    public record IncidentRequest(@NotNull IncidentKind kind, @Size(max = 300) String description) {}
 
     /** BR17: the offer must be accepted before {@code expiresAt}. */
     @PostMapping("/api/deliveries/offer")
@@ -76,6 +84,13 @@ public class DeliveryController {
     public CourierOrderDto deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
             @Valid @RequestBody DeliverRequest req) {
         return toDto(dispatch.deliver(courierId(jwt), orderId, req.code()));
+    }
+
+    /** SCRUM-62: the customer is absent, there was an accident... */
+    @PostMapping("/api/deliveries/{orderId}/incident")
+    public CourierOrderDto reportIncident(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
+            @Valid @RequestBody IncidentRequest req) {
+        return toDto(assistance.report(courierId(jwt), orderId, req.kind(), req.description()));
     }
 
     @GetMapping("/api/earnings")

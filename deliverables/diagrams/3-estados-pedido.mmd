@@ -14,6 +14,8 @@ stateDiagram-v2
   P --> C : cliente cancela antes da preparação (reembolso)
   PR --> A : estafeta aceita [BR8, BR17]
   A --> R : staff lê o QR de recolha
-  R --> E : estafeta introduz o código de entrega
+  A --> C : assistência cancela (reembolso)
+  R --> E : estafeta introduz o código de entrega, ou assistência confirma sem código
+  R --> C : assistência cancela (reembolso)
   E --> [*]
   C --> [*]

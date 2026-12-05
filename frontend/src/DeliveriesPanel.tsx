@@ -4,11 +4,15 @@ import {
   deliverOrder,
   fetchCarrying,
   fetchWaiting,
+  INCIDENT_LABEL,
   refuseOffer,
+  reportIncident,
   requestOffer,
   type CourierOrder,
+  type IncidentKind,
   type Offer,
 } from './api'
+import IncidentForm from './IncidentForm'
 import PickupQr from './PickupQr'
 import { dayHourMinute, euros } from './time'
 
@@ -39,6 +43,8 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
   const [error, setError] = useState<string | null>(null)
   // Bumped on every local change to the orders; a list asked for before it is stale.
   const listVersion = useRef(0)
+  // Reported orders (SCRUM-62): one that leaves the list by itself was closed by the assistance.
+  const reported = useRef(new Set<number>())
 
   useEffect(() => {
     let active = true
@@ -46,7 +52,11 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
       const version = listVersion.current
       return fetchCarrying(token)
         .then((list) => {
-          if (active && version === listVersion.current) setCarrying(list)
+          if (!active || version !== listVersion.current) return
+          setCarrying(list)
+          const closed = [...reported.current].filter((id) => !list.some((o) => o.id === id))
+          reported.current = new Set(list.filter((o) => o.incident).map((o) => o.id))
+          if (closed.length > 0) setStatus(closed.map((id) => `A assistência fechou o pedido ${id}.`).join(' '))
         })
         .catch(() => undefined)
     }
@@ -115,8 +125,17 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
     run(async () => {
       await deliverOrder(token, o.id, codes[o.id] ?? '')
       listVersion.current += 1
+      reported.current.delete(o.id)
       setCarrying((list) => list.filter((x) => x.id !== o.id))
       setStatus(`Pedido ${o.id} entregue. Ganhaste ${euros(o.fee + o.tip)}.`)
+    })
+
+  const report = (o: CourierOrder, kind: IncidentKind, description: string) =>
+    run(async () => {
+      const updated = await reportIncident(token, o.id, kind, description)
+      listVersion.current += 1
+      reported.current.add(o.id)
+      setCarrying((list) => list.map((x) => (x.id === o.id ? updated : x)))
     })
 
   const left = offer ? secondsLeft(offer.expiresAt, now) : 0
@@ -203,6 +222,13 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
                 Confirmar entrega
               </button>
             </form>
+          )}
+          {o.incident ? (
+            <p className="muted">
+              {INCIDENT_LABEL[o.incident.kind]}. A assistência foi avisada e vai resolver o pedido contigo.
+            </p>
+          ) : (
+            <IncidentForm orderId={o.id} onReport={(kind, description) => report(o, kind, description)} />
           )}
         </section>
       ))}

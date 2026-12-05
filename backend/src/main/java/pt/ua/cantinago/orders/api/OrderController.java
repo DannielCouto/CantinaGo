@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,17 +22,21 @@ import pt.ua.cantinago.orders.OrderService;
 import pt.ua.cantinago.orders.OrderService.LineRequest;
 import pt.ua.cantinago.orders.OrderService.LocationRequest;
 import pt.ua.cantinago.orders.PaymentMethod;
+import pt.ua.cantinago.orders.ProblemService;
 import pt.ua.cantinago.orders.domain.Building;
 import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.ProblemReport;
 
 /** The customer orders, pays and follows a meal (US3.1, US3.2, US3.3, US3.5); US8.1 buildings. */
 @RestController
 public class OrderController {
 
     private final OrderService orders;
+    private final ProblemService problems;
 
-    public OrderController(OrderService orders) {
+    public OrderController(OrderService orders, ProblemService problems) {
         this.orders = orders;
+        this.problems = problems;
     }
 
     public record Line(@NotNull Long productId, @Min(1) int quantity) {}
@@ -39,6 +45,8 @@ public class OrderController {
             @NotNull LocationRequest location, @NotNull Instant deliverAt) {}
 
     public record PayRequest(@NotNull PaymentMethod method) {}
+
+    public record RatingRequest(int stars, @Size(max = 300) String comment) {}
 
     public record BuildingDto(Long id, String name, double latitude, double longitude, List<String> rooms) {
 
@@ -68,16 +76,27 @@ public class OrderController {
         return OrderDto.from(orders.cancel(userId(jwt), id));
     }
 
+    /** SCRUM-60: 1 to 5 stars, once, on a delivered order. */
+    @PostMapping("/api/orders/{id}/rating")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto rate(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody RatingRequest req) {
+        Order o = orders.rate(userId(jwt), id, req.stars(), req.comment());
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
+    }
+
     @GetMapping("/api/orders/{id}")
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto one(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
-        return OrderDto.from(orders.mine(userId(jwt), id));
+        Order o = orders.mine(userId(jwt), id);
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
     }
 
     @GetMapping("/api/orders")
     @PreAuthorize("hasRole('CUSTOMER')")
     public List<OrderDto> mine(@AuthenticationPrincipal Jwt jwt) {
-        return orders.myOrders(userId(jwt)).stream().map(OrderDto::from).toList();
+        List<Order> mine = orders.myOrders(userId(jwt));
+        Map<Long, ProblemReport> reported = problems.ofOrders(mine.stream().map(Order::getId).toList());
+        return mine.stream().map(o -> OrderDto.from(o, reported.get(o.getId()))).toList();
     }
 
     @GetMapping("/api/buildings")

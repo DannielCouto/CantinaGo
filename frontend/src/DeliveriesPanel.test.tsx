@@ -152,4 +152,45 @@ describe('DeliveriesPanel (US6.1, US3.7)', () => {
     const post = fetchMock.mock.calls.find(([url]) => url === '/api/deliveries/101/deliver')!
     expect(JSON.parse(String(post[1]!.body))).toEqual({ code: '4821' })
   })
+
+  it('reports an incident to the assistance (SCRUM-62)', async () => {
+    const incident = { kind: 'ACCIDENT', description: 'Furo na roda', reportedAt: '2026-11-24T13:10:00Z' }
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/deliveries': () => Response.json([{ ...assigned, status: 'PICKED_UP', incident: null }]),
+      'POST /api/deliveries/101/incident': () => Response.json({ ...assigned, status: 'PICKED_UP', incident }),
+    })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Reportar problema com o pedido 101' }))
+    await user.selectOptions(screen.getByLabelText('O que aconteceu?'), 'Acidente')
+    await user.type(screen.getByLabelText('Detalhes (opcional)'), 'Furo na roda')
+    await user.click(screen.getByRole('button', { name: 'Pedir ajuda' }))
+
+    expect(await screen.findByText(/A assistência foi avisada/)).toHaveTextContent('Acidente')
+    expect(screen.queryByRole('button', { name: /Reportar problema/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirmar entrega 101' })).toBeInTheDocument()
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/deliveries/101/incident')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ kind: 'ACCIDENT', description: 'Furo na roda' })
+  })
+
+  it('tells the courier when the assistance closed the reported order (SCRUM-62)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const incident = { kind: 'CUSTOMER_ABSENT', description: '', reportedAt: '2026-11-24T13:10:00Z' }
+      let list: unknown[] = [{ ...assigned, status: 'PICKED_UP', incident }]
+      mockApi({ ...base, 'GET /api/deliveries': () => Response.json(list) })
+
+      render(<DeliveriesPanel token="t" />)
+      await screen.findByRole('region', { name: 'Entrega 101' })
+      list = []
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('A assistência fechou o pedido 101.')
+      expect(screen.queryByRole('region', { name: 'Entrega 101' })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

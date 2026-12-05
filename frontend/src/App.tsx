@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { onSessionRefused, refreshSession, type Session } from './api'
+import AssistancePanel from './AssistancePanel'
 import CourierApplicationCard from './CourierApplicationCard'
 import CourierApplicationsPanel from './CourierApplicationsPanel'
 import CourierSpace from './CourierSpace'
@@ -8,6 +9,7 @@ import FleetPanel from './FleetPanel'
 import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
+import ProblemsPanel from './ProblemsPanel'
 import RulesPanel from './RulesPanel'
 import SpaceChooser from './SpaceChooser'
 import StaffPanel from './StaffPanel'
@@ -25,6 +27,8 @@ function ManagementSpace({ session }: { session: Session }) {
   const admin = user.roles.includes('ADMIN')
   return (
     <>
+      {operator && <AssistancePanel token={token} />}
+      {operator && <ProblemsPanel token={token} />}
       {manager && <CourierApplicationsPanel token={token} />}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}

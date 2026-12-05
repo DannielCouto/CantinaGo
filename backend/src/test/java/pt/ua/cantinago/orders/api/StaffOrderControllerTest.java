@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import pt.ua.cantinago.ClockConfig;
 import pt.ua.cantinago.accounts.SecurityConfig;
 import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.ProblemService;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderStatus;
@@ -30,6 +31,9 @@ class StaffOrderControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private ProblemService problems;
 
     @MockitoBean
     private OrderService orders;

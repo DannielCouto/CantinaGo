@@ -53,6 +53,7 @@ class VendorQueueServiceTest {
         Order o = pt.ua.cantinago.orders.domain.OrderFixtures.order(status);
         ReflectionTestUtils.setField(o, "id", 101L);
         when(orders.findById(101L)).thenReturn(Optional.of(o));
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
         return o;
     }
 
@@ -130,5 +131,24 @@ class VendorQueueServiceTest {
         service.cancel(7L, 101L);
 
         verify(payments, never()).refundOrder(anyLong());
+    }
+
+    /** SCRUM-60: the customer rates their own delivered order, at the current time. */
+    @Test
+    void customerRatesTheirDelivery() {
+        Order o = stored(OrderStatus.DELIVERED);
+
+        service.rate(7L, 101L, 5, "Chegou quente");
+
+        assertThat(o.getRating().stars()).isEqualTo(5);
+        assertThat(o.getRating().ratedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void nobodyRatesSomeoneElsesOrder() {
+        Order o = stored(OrderStatus.DELIVERED);
+
+        assertThatThrownBy(() -> service.rate(8L, 101L, 5, "")).isInstanceOf(OrderNotFoundException.class);
+        assertThat(o.getRating()).isNull();
     }
 }

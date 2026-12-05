@@ -64,6 +64,18 @@ public class Order {
     private Instant pickedUpAt;
     private Instant deliveredAt;
 
+    /** SCRUM-62: null unless the courier reported a problem. */
+    @Embedded
+    private Incident incident;
+
+    /** SCRUM-62: null unless the assistance closed the order. */
+    @Embedded
+    private Assistance assistance;
+
+    /** SCRUM-60: null until the customer rates the delivery. */
+    @Embedded
+    private Rating rating;
+
     protected Order() {
         // JPA
     }
@@ -150,6 +162,51 @@ public class Order {
         }
         deliveredAt = at;
         status = OrderStatus.DELIVERED;
+    }
+
+    /** SCRUM-62: the courier with the order in hand asks the assistance for help. */
+    public void reportIncident(long courier, IncidentKind kind, String description, Instant at) {
+        requireInHand();
+        if (courierId == null || courierId != courier) {
+            throw new IllegalStateException("Order " + id + " is not assigned to you");
+        }
+        if (incident != null) {
+            throw new IllegalStateException("Order " + id + " already has a reported incident");
+        }
+        incident = new Incident(kind, description, at);
+    }
+
+    /** SCRUM-62: picked up → delivered without the customer's code. */
+    public void confirmByAssistance(long operator, String reason, Instant at) {
+        require(OrderStatus.PICKED_UP);
+        assistance = new Assistance(operator, reason, at);
+        deliveredAt = at;
+        status = OrderStatus.DELIVERED;
+    }
+
+    /** SCRUM-62: assigned or picked up → cancelled. The order had been paid and must be refunded. */
+    public void cancelByAssistance(long operator, String reason, Instant at) {
+        requireInHand();
+        assistance = new Assistance(operator, reason, at);
+        status = OrderStatus.CANCELLED;
+    }
+
+    private void requireInHand() {
+        if (status != OrderStatus.ASSIGNED && status != OrderStatus.PICKED_UP) {
+            throw new IllegalStateException("Order " + id + " is " + status + ", not in a courier's hands");
+        }
+    }
+
+    /** SCRUM-60: the customer rates a delivered order once, from 1 to 5 stars. */
+    public void rate(int stars, String comment, Instant at) {
+        require(OrderStatus.DELIVERED);
+        if (stars < 1 || stars > 5) {
+            throw new IllegalArgumentException("A rating is from 1 to 5 stars");
+        }
+        if (rating != null) {
+            throw new IllegalStateException("Order " + id + " was already rated");
+        }
+        rating = new Rating(stars, comment, at);
     }
 
     /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */
@@ -241,5 +298,17 @@ public class Order {
 
     public Instant getDeliveredAt() {
         return deliveredAt;
+    }
+
+    public Incident getIncident() {
+        return incident;
+    }
+
+    public Assistance getAssistance() {
+        return assistance;
+    }
+
+    public Rating getRating() {
+        return rating;
     }
 }
