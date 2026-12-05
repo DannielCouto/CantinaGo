@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { onSessionRefused, type Session } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { onSessionRefused, refreshSession, type Session } from './api'
+import CourierApplicationCard from './CourierApplicationCard'
+import CourierApplicationsPanel from './CourierApplicationsPanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -23,6 +25,7 @@ function ManagementSpace({ session }: { session: Session }) {
   const admin = user.roles.includes('ADMIN')
   return (
     <>
+      {manager && <CourierApplicationsPanel token={token} />}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
@@ -47,11 +50,30 @@ export default function App() {
     setChosen(next)
   }
 
+  // The token in use now, so that a late answer for an earlier session (or after logout) is dropped.
+  const currentToken = useRef(session?.token)
+  useEffect(() => {
+    currentToken.current = session?.token
+  }, [session])
+
   function changeSession(next: Session | null) {
+    currentToken.current = next?.token
     saveSession(next)
     setSession(next)
     choose(null)
     setExpired(false)
+  }
+
+  // SCRUM-30: once approved, the roles in the token are stale; get a new one and stay where they are.
+  async function applicationApproved() {
+    if (!session) return
+    const asked = session.token
+    const next = await refreshSession(asked)
+    if (currentToken.current !== asked) return
+    currentToken.current = next.token
+    choose('customer')
+    saveSession(next)
+    setSession(next)
   }
 
   // Without this, every list would just look empty once the session stops being valid.
@@ -108,7 +130,14 @@ export default function App() {
           </>
         )}
         {session && !space && <SpaceChooser name={session.user.name} spaces={spaces} onChoose={choose} />}
-        {session && space === 'customer' && <CustomerPanel token={session.token} />}
+        {session && space === 'customer' && (
+          <>
+            {!session.user.roles.includes('COURIER') && (
+              <CourierApplicationCard token={session.token} onApproved={applicationApproved} />
+            )}
+            <CustomerPanel token={session.token} />
+          </>
+        )}
         {session && space === 'courier' && <CourierSpace token={session.token} />}
         {session && space === 'staff' && (
           <>
