@@ -58,6 +58,7 @@ export function path(strings: TemplateStringsArray, ...values: (string | number)
 interface RequestOptions {
   method?: string
   token?: string
+  /** Sent as JSON; FormData goes as it is (multipart, with its own boundary). */
   body?: unknown
 }
 
@@ -72,12 +73,13 @@ export function onSessionRefused(handler: SessionRefused): () => void {
   }
 }
 
-async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+async function send(url: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {}
   if (options.token) headers.Authorization = `Bearer ${options.token}`
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const form = options.body instanceof FormData
+  if (options.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const init: RequestInit = { method: options.method ?? 'GET', headers }
-  if (options.body !== undefined) init.body = JSON.stringify(options.body)
+  if (options.body !== undefined) init.body = form ? (options.body as FormData) : JSON.stringify(options.body)
 
   const res = await fetch(url, init)
   if (!res.ok) {
@@ -90,6 +92,11 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
     }
     throw new ApiError(res.status, res.statusText, detail)
   }
+  return res
+}
+
+async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+  const res = await send(url, options)
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
@@ -347,6 +354,98 @@ export interface Order {
   paymentMethod: 'MBWAY' | 'CARD' | null
   /** Given to the courier on delivery (US3.7). */
   deliveryCode: string
+  /** SCRUM-61: the customer's report on a delivered order, if any. */
+  problem?: ProblemSummary | null
+  /** SCRUM-60: how the customer rated the delivery, if they did. */
+  rating?: Rating | null
+}
+
+export interface Rating {
+  stars: number
+  comment: string | null
+  ratedAt: string
+}
+
+/** SCRUM-60: 1 to 5 stars, once, on a delivered order. */
+export function rateOrder(token: string, orderId: number, stars: number, comment: string): Promise<Order> {
+  return request<Order>(path`/api/orders/${orderId}/rating`, { method: 'POST', token, body: { stars, comment } })
+}
+
+export type ProblemStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface ProblemSummary {
+  id: number
+  status: ProblemStatus
+  refundAmount: number
+  rejectionReason: string | null
+  hasPhoto: boolean
+}
+
+/** A dish that was missing or wrong, and what it cost. */
+export interface ProblemLine {
+  productId: number
+  productName: string
+  quantity: number
+  amount: number
+}
+
+export interface Problem {
+  id: number
+  orderId: number
+  status: ProblemStatus
+  description: string
+  lines: ProblemLine[]
+  refundAmount: number
+  hasPhoto: boolean
+  reportedAt: string
+  rejectionReason: string | null
+}
+
+/** What the assistance needs to decide a report. */
+export interface PendingProblem {
+  id: number
+  orderId: number
+  vendorName: string
+  customerName: string
+  customerEmail: string
+  deliveredAt: string | null
+  description: string
+  lines: ProblemLine[]
+  refundAmount: number
+  hasPhoto: boolean
+  reportedAt: string
+}
+
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+export function reportProblem(
+  token: string,
+  orderId: number,
+  description: string,
+  items: { productId: number; quantity: number }[],
+  photo: File | null,
+): Promise<Problem> {
+  const body = new FormData()
+  body.append('report', new Blob([JSON.stringify({ description, items })], { type: 'application/json' }))
+  if (photo) body.append('photo', photo)
+  return request<Problem>(path`/api/orders/${orderId}/problem`, { method: 'POST', token, body })
+}
+
+export function fetchPendingProblems(token: string): Promise<PendingProblem[]> {
+  return request<PendingProblem[]>('/api/assistance/problems', { token })
+}
+
+export function approveProblem(token: string, id: number): Promise<Problem> {
+  return request<Problem>(path`/api/assistance/problems/${id}/approve`, { method: 'POST', token })
+}
+
+export function rejectProblem(token: string, id: number, reason: string): Promise<Problem> {
+  return request<Problem>(path`/api/assistance/problems/${id}/reject`, { method: 'POST', token, body: { reason } })
+}
+
+/** The photo needs the session, so it is fetched and shown from memory rather than linked. */
+export async function fetchProblemPhoto(token: string, id: number): Promise<Blob> {
+  return (await send(path`/api/problems/${id}/photo`, { token })).blob()
 }
 
 export interface Building {
@@ -434,13 +533,55 @@ export interface CourierOrder {
   fee: number
   tip: number
   pickupToken: string
+  /** What the courier reported to the assistance (SCRUM-62). */
+  incident: Incident | null
+}
+
+export type IncidentKind = 'CUSTOMER_ABSENT' | 'ACCIDENT' | 'OTHER'
+
+export const INCIDENT_LABEL: Record<IncidentKind, string> = {
+  CUSTOMER_ABSENT: 'Cliente ausente',
+  ACCIDENT: 'Acidente',
+  OTHER: 'Outro problema',
+}
+
+export interface Incident {
+  kind: IncidentKind
+  description: string | null
+  reportedAt: string
+}
+
+/** An order in a courier's hands, as the assistance sees it (SCRUM-62). */
+export interface AssistedOrder {
+  id: number
+  vendorName: string
+  status: OrderStatus
+  customerName: string
+  customerEmail: string
+  courierName: string
+  location: string
+  deliverAt: string
+  total: number
+  incident: Incident | null
 }
 
 export interface Earnings {
-  deliveries: { orderId: number; vendorName: string; deliveredAt: string; fee: number; tip: number; earning: number }[]
+  deliveries: {
+    orderId: number
+    vendorName: string
+    deliveredAt: string
+    fee: number
+    tip: number
+    earning: number
+    /** SCRUM-60: null until the customer rates it. */
+    stars?: number | null
+  }[]
   today: number
   thisMonth: number
   total: number
+  /** SCRUM-60: average stars of the rated deliveries, to one decimal; null with none. */
+  averageRating?: number | null
+  ratings?: number
 }
 
 export async function requestOffer(token: string): Promise<Offer | null> {
@@ -466,6 +607,33 @@ export function fetchCarrying(token: string): Promise<CourierOrder[]> {
 
 export function deliverOrder(token: string, orderId: number, code: string): Promise<CourierOrder> {
   return request<CourierOrder>(path`/api/deliveries/${orderId}/deliver`, { method: 'POST', token, body: { code } })
+}
+
+export function reportIncident(
+  token: string,
+  orderId: number,
+  kind: IncidentKind,
+  description: string,
+): Promise<CourierOrder> {
+  return request<CourierOrder>(path`/api/deliveries/${orderId}/incident`, {
+    method: 'POST',
+    token,
+    body: { kind, description },
+  })
+}
+
+export function fetchAssisted(token: string): Promise<AssistedOrder[]> {
+  return request<AssistedOrder[]>('/api/assistance/orders', { token })
+}
+
+/** Delivered without the customer's code. */
+export function confirmAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/confirm`, { method: 'POST', token, body: { reason } })
+}
+
+/** Cancelled, with the customer refunded. */
+export function cancelAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
 }
 
 export function fetchEarnings(token: string): Promise<Earnings> {

@@ -1,6 +1,7 @@
 package pt.ua.cantinago.orders.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,13 +29,16 @@ import pt.ua.cantinago.ClockConfig;
 import pt.ua.cantinago.accounts.SecurityConfig;
 import pt.ua.cantinago.orders.OrderRejectedException;
 import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.ProblemService;
 import pt.ua.cantinago.orders.OrderService.LineRequest;
 import pt.ua.cantinago.orders.OrderService.LocationRequest;
 import pt.ua.cantinago.orders.PaymentMethod;
 import pt.ua.cantinago.orders.domain.Building;
 import pt.ua.cantinago.orders.domain.DeliveryLocation;
 import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderLine;
+import pt.ua.cantinago.orders.domain.OrderStatus;
 
 @WebMvcTest(OrderController.class)
 @Import({SecurityConfig.class, ClockConfig.class})
@@ -47,6 +51,9 @@ class OrderControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private ProblemService problems;
 
     @MockitoBean
     private OrderService orders;
@@ -140,5 +147,28 @@ class OrderControllerTest {
         mvc.perform(get("/api/buildings").with(ines()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].rooms[1]").value("4.2.15"));
+    }
+
+    /** SCRUM-60 */
+    @Test
+    void customerRatesADelivery() throws Exception {
+        Order o = order();
+        ReflectionTestUtils.setField(o, "status", OrderStatus.DELIVERED);
+        o.rate(4, "Chegou quente", OrderFixtures.T);
+        when(orders.rate(7L, 101L, 4, "Chegou quente")).thenReturn(o);
+
+        mvc.perform(post("/api/orders/101/rating").with(ines()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stars\":4,\"comment\":\"Chegou quente\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rating.stars").value(4))
+                .andExpect(jsonPath("$.rating.comment").value("Chegou quente"));
+    }
+
+    @Test
+    void theCommentIsOptionalButShort() throws Exception {
+        mvc.perform(post("/api/orders/101/rating").with(ines()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stars\":4,\"comment\":\"" + "x".repeat(301) + "\"}"))
+                .andExpect(status().isBadRequest());
+        verify(orders, never()).rate(anyLong(), anyLong(), anyInt(), any());
     }
 }

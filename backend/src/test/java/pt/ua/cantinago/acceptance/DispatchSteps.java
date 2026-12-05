@@ -23,10 +23,12 @@ import pt.ua.cantinago.orders.domain.Geo;
 public class DispatchSteps {
 
     private static final Map<String, String> PEOPLE = Map.of(
-            "Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test", "Inês", "ines@ua.test", "Rui", "rui@ua.test");
+            "Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test", "Inês", "ines@ua.test", "Rui", "rui@ua.test",
+            "Sofia", "sofia@ua.test");
     private static final Map<String, String> BIKE_OF_TYPE = Map.of("normal", "EB-07", "carga", "EB-11");
     private static final Map<String, String> STATUS = Map.of(
-            "pronto", "READY", "atribuído", "ASSIGNED", "recolhido", "PICKED_UP", "entregue", "DELIVERED");
+            "pronto", "READY", "atribuído", "ASSIGNED", "recolhido", "PICKED_UP", "entregue", "DELIVERED",
+            "cancelado", "CANCELLED");
 
     @Autowired
     private Api api;
@@ -234,6 +236,98 @@ public class DispatchSteps {
     @Entao("os ganhos do estafeta {string} não mudam")
     public void earningsUnchanged(String courier) {
         assertThat(earnings(courier)).isEqualByComparingTo(earningsBefore);
+    }
+
+    @Quando("o estafeta {string} reporta que o cliente está ausente")
+    public void reportsAbsentCustomer(String courier) {
+        api.login(PEOPLE.get(courier));
+        post("/api/deliveries/{id}/incident", current,
+                Map.of("kind", "CUSTOMER_ABSENT", "description", "Ninguém abre a porta"));
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Entao("a operadora {string} vê o incidente {string} no topo, com o email {string}")
+    public void operatorSeesIncident(String operator, String description, String email) {
+        api.login(PEOPLE.get(operator));
+        List<Map<String, Object>> list = api.asCurrent(api.client().get().uri("/api/assistance/orders")).retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        Map<String, Object> first = list.getFirst();
+        assertThat(((Number) first.get("id")).longValue()).isEqualTo(current);
+        assertThat(first).containsEntry("customerEmail", email);
+        assertThat(first.get("incident").toString()).contains(description);
+    }
+
+    @Quando("a operadora {string} confirma a entrega sem código")
+    public void operatorConfirms(String operator) {
+        assist(operator, "confirm");
+    }
+
+    @Quando("a operadora {string} cancela o pedido")
+    public void operatorCancels(String operator) {
+        assist(operator, "cancel");
+    }
+
+    private void assist(String operator, String action) {
+        api.login(PEOPLE.get(operator));
+        post("/api/assistance/orders/{id}/" + action, current, Map.of("reason", "Cliente ausente"));
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Entao("esse pedido fica {string}, fechado pela operadora {string}")
+    public void closedByAssistance(String expected, String operator) {
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT status, assisted_by, assistance_reason FROM orders WHERE id = ?", current);
+        assertThat(row).containsEntry("status", STATUS.get(expected))
+                .containsEntry("assisted_by", userId(operator))
+                .containsEntry("assistance_reason", "Cliente ausente");
+    }
+
+    @E("o cliente recebe o dinheiro de volta")
+    public void customerRefunded() {
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM charges WHERE order_id = ? AND type = 'REFUND' AND status = 'ACCEPTED'",
+                Integer.class, current)).isEqualTo(1);
+    }
+
+    @E("o estafeta {string} deixa de ter o pedido em mãos")
+    public void courierIsFree(String courier) {
+        listsDeliveries(courier);
+        assertThat(deliveries).noneMatch(d -> ((Number) d.get("id")).longValue() == current);
+    }
+
+    @Dado("que a cliente {string} deu {int} estrelas à entrega")
+    public void rated(String customer, int stars) {
+        rates(customer, stars, "");
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Quando("a cliente {string} dá {int} estrelas à entrega, com o comentário {string}")
+    public void rates(String customer, int stars, String comment) {
+        api.login(PEOPLE.get(customer));
+        post("/api/orders/{id}/rating", current, Map.of("stars", stars, "comment", comment));
+    }
+
+    @Entao("a avaliação é recusada com o estado {int}")
+    public void ratingRefused(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @Entao("o estafeta {string} vê {int} estrelas nessa entrega")
+    public void courierSeesStars(String courier, int stars) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> done = (List<Map<String, Object>>) e.get("deliveries");
+        assertThat(done).filteredOn(d -> ((Number) d.get("orderId")).longValue() == current)
+                .singleElement().satisfies(d -> assertThat(d).containsEntry("stars", stars));
+    }
+
+    @E("a média de avaliações do estafeta {string} inclui essa entrega")
+    public void averageIncludesIt(String courier) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
+        assertThat(((Number) e.get("ratings")).intValue()).isPositive();
+        assertThat(e.get("averageRating")).isNotNull();
     }
 
     private BigDecimal earnings(String courier) {

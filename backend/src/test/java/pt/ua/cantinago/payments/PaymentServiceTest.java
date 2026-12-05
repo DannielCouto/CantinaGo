@@ -161,5 +161,52 @@ class PaymentServiceTest {
         when(charges.findByOrderIdAndType(101L, ChargeType.REFUND)).thenReturn(Optional.of(paid));
         assertThat(payments.refundOrder(101L)).isEmpty();
     }
-}
 
+    /** SCRUM-61: part of an order is refunded once, on the order's own payment. */
+    @Test
+    void partOfAnOrderIsRefunded() {
+        Charge paid = Charge.ofOrder(ChargeType.ORDER, new BigDecimal("6.00"), 101L, NOW, GatewayResult.accepted("sbx_o"));
+        when(charges.findByOrderIdAndType(101L, ChargeType.ORDER)).thenReturn(Optional.of(paid));
+        when(charges.findByOrderIdAndType(101L, ChargeType.PARTIAL_REFUND)).thenReturn(Optional.empty());
+        when(charges.findByOrderIdAndType(101L, ChargeType.REFUND)).thenReturn(Optional.empty());
+        when(charges.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(gateway.refund("sbx_o", new BigDecimal("0.80"))).thenReturn(GatewayResult.accepted("sbx_r"));
+
+        Charge c = payments.refundPart(101L, new BigDecimal("0.80"));
+
+        assertThat(c.getType()).isEqualTo(ChargeType.PARTIAL_REFUND);
+        assertThat(c.getAmount()).isEqualByComparingTo("0.80");
+        assertThat(c.getOrderId()).isEqualTo(101L);
+    }
+
+    @Test
+    void partialRefundOnlyOnce() {
+        Charge paid = Charge.ofOrder(ChargeType.ORDER, new BigDecimal("6.00"), 101L, NOW, GatewayResult.accepted("sbx_o"));
+        when(charges.findByOrderIdAndType(101L, ChargeType.ORDER)).thenReturn(Optional.of(paid));
+        when(charges.findByOrderIdAndType(101L, ChargeType.PARTIAL_REFUND)).thenReturn(Optional.of(paid));
+
+        assertThatThrownBy(() -> payments.refundPart(101L, new BigDecimal("0.80")))
+                .isInstanceOf(IllegalStateException.class);
+        verify(gateway, never()).refund(anyString(), any());
+    }
+
+    @Test
+    void anUnpaidOrderHasNothingToRefund() {
+        when(charges.findByOrderIdAndType(101L, ChargeType.ORDER)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> payments.refundPart(101L, new BigDecimal("0.80")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aDeclinedPartialRefundThrows() {
+        Charge paid = Charge.ofOrder(ChargeType.ORDER, new BigDecimal("6.00"), 101L, NOW, GatewayResult.accepted("sbx_o"));
+        when(charges.findByOrderIdAndType(101L, ChargeType.ORDER)).thenReturn(Optional.of(paid));
+        when(charges.findByOrderIdAndType(101L, ChargeType.PARTIAL_REFUND)).thenReturn(Optional.empty());
+        when(charges.findByOrderIdAndType(101L, ChargeType.REFUND)).thenReturn(Optional.empty());
+        when(gateway.refund(anyString(), any())).thenReturn(GatewayResult.declined("gateway down"));
+
+        assertThatThrownBy(() -> payments.refundPart(101L, new BigDecimal("0.80")))
+                .isInstanceOf(PaymentDeclinedException.class);
+    }
+}

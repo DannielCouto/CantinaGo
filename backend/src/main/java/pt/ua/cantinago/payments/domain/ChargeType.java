@@ -7,5 +7,7 @@ public enum ChargeType {
     OVERTIME,
     ORDER,
     TIP,
-    REFUND
+    REFUND,
+    /** SCRUM-61: dishes of a delivered order that were missing or wrong. */
+    PARTIAL_REFUND
 }

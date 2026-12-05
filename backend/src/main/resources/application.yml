@@ -12,6 +12,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # SCRUM-61: a photo of up to 5 MB (checked again in ProblemService) and its report.
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 management:
   endpoints:

@@ -48,4 +48,42 @@ class EarningsTest {
         assertThat(e.today()).isEqualByComparingTo("1.50");
         assertThat(e.thisMonth()).isEqualByComparingTo("1.50");
     }
+
+    /** SCRUM-60: the average of the rated deliveries, to one decimal; null with none rated. */
+    @Test
+    void averageOfTheRatedDeliveries() {
+        Instant now = Instant.parse("2026-11-24T15:00:00Z");
+        Order five = delivered("2026-11-24T12:00:00Z", "1.50");
+        five.rate(5, "", now);
+        Order four = delivered("2026-11-24T13:00:00Z", "1.50");
+        four.rate(4, "", now);
+        Order unrated = delivered("2026-11-24T14:00:00Z", "1.50");
+
+        Earnings e = Earnings.of(List.of(five, four, unrated), now);
+
+        assertThat(e.averageRating()).isEqualByComparingTo("4.5");
+        assertThat(e.ratings()).isEqualTo(2);
+        assertThat(e.deliveries()).extracting(Earnings.Delivery::stars).containsExactly(5, 4, null);
+    }
+
+    @Test
+    void noAverageWithoutRatings() {
+        Earnings e = Earnings.of(List.of(delivered("2026-11-24T12:00:00Z", "1.50")), Instant.parse("2026-11-24T15:00:00Z"));
+
+        assertThat(e.averageRating()).isNull();
+        assertThat(e.ratings()).isZero();
+    }
+
+    /** Rounded half up: 4, 4 and 5 average 4.33…, shown as 4.3. */
+    @Test
+    void averageToOneDecimal() {
+        Instant now = Instant.parse("2026-11-24T15:00:00Z");
+        List<Order> done = List.of(delivered("2026-11-24T10:00:00Z", "1.50"), delivered("2026-11-24T11:00:00Z", "1.50"),
+                delivered("2026-11-24T12:00:00Z", "1.50"));
+        done.get(0).rate(4, "", now);
+        done.get(1).rate(4, "", now);
+        done.get(2).rate(5, "", now);
+
+        assertThat(Earnings.of(done, now).averageRating()).isEqualByComparingTo("4.3");
+    }
 }
