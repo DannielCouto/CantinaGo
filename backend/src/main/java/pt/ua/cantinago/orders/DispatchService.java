@@ -60,7 +60,8 @@ public class DispatchService {
      */
     @Transactional
     public CourierAvailability setAvailable(long courierId, boolean on) {
-        CourierAvailability a = availability(courierId);
+        CourierAvailability a = availability.findByIdForUpdate(courierId)
+                .orElseGet(() -> CourierAvailability.never(courierId));
         a.switchTo(on, clock.instant());
         if (!on) {
             proposals.findFirstByCourierIdAndStatus(courierId, ProposalStatus.ACTIVE).ifPresent(Proposal::withdraw);
@@ -73,13 +74,21 @@ public class DispatchService {
     }
 
     /**
+     * Reads availability with the row locked, so offering, accepting and switching off for one courier run
+     * one after the other: a switch-off waits for an offer being made and then withdraws it.
+     */
+    private boolean lockedAvailable(long courierId) {
+        return availability.findByIdForUpdate(courierId).map(CourierAvailability::isAvailable).orElse(false);
+    }
+
+    /**
      * Proposes the next ready order to the courier, for the BR17 time limit. Orders proposed to
      * someone else (and not yet expired) or refused by this courier are skipped.
      */
     @Transactional
     public Optional<Proposal> offer(long courierId) {
         requireBike(courierId);
-        if (!isAvailable(courierId)) {
+        if (!lockedAvailable(courierId)) {
             return Optional.empty();
         }
         Instant now = clock.instant();
@@ -131,6 +140,9 @@ public class DispatchService {
             throw new CannotTakeOrderException("The proposal for order " + orderId + " has expired");
         }
         EBikeType type = requireBike(courierId);
+        if (!lockedAvailable(courierId)) {
+            throw new CannotTakeOrderException("Switch \"disponível\" on to take orders");
+        }
         OrderRules r = rules.current();
         int max = type == EBikeType.CARGO ? r.maxOrdersCargoBike() : r.maxOrdersNormalBike();
         if (orders.countByCourierIdAndStatusIn(courierId, CARRYING) >= max) {

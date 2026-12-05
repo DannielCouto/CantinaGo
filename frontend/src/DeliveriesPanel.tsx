@@ -46,6 +46,11 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
   // null until the API answers; offers and the waiting count only while available (US5.1).
   const [available, setAvailable] = useState<boolean | null>(null)
   const [switching, setSwitching] = useState(false)
+  // The availability now, for answers that arrive after it changed.
+  const availableNow = useRef<boolean | null>(null)
+  useEffect(() => {
+    availableNow.current = available
+  }, [available])
   const [now, setNow] = useState(() => Date.now())
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -78,15 +83,25 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
 
   useEffect(() => onCarryingChange?.(carrying.length), [carrying.length, onCarryingChange])
 
+  // Asked again until it loads: without it the courier could not switch nor look for orders.
   useEffect(() => {
+    if (available !== null) return
     let active = true
-    fetchAvailability(token)
-      .then((a) => active && setAvailable(a.available))
-      .catch((err) => active && setError(message(err)))
+    const load = () =>
+      fetchAvailability(token)
+        .then((a) => {
+          if (!active) return
+          setAvailable(a.available)
+          setError(null)
+        })
+        .catch((err) => active && setError(message(err)))
+    void load()
+    const timer = setInterval(load, REFRESH_MS)
     return () => {
       active = false
+      clearInterval(timer)
     }
-  }, [token])
+  }, [token, available])
 
   // US4.2: tell the courier when an order is ready.
   useEffect(() => {
@@ -125,20 +140,30 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
   const toggle = async () => {
     if (available === null) return
     setSwitching(true)
-    await run(async () => {
-      const a = await setAvailability(token, !available)
-      setAvailable(a.available)
-      if (!a.available) {
-        setOffer(null)
-        setWaiting(0)
-      }
-    })
+    setError(null)
+    setStatus(null)
+    let a: { available: boolean }
+    try {
+      a = await setAvailability(token, !available)
+    } catch (err) {
+      setError(message(err))
+      // The change may have been made even though the answer was lost: show what the server has.
+      a = await fetchAvailability(token).catch(() => ({ available }))
+    }
+    availableNow.current = a.available
+    setAvailable(a.available)
+    if (!a.available) {
+      setOffer(null)
+      setWaiting(0)
+    }
     setSwitching(false)
   }
 
   const look = () =>
     run(async () => {
       const found = await requestOffer(token)
+      // Switched off meanwhile: the server withdrew this offer.
+      if (!availableNow.current) return
       setNow(Date.now())
       setOffer(found)
       if (!found) setStatus('Sem pedidos prontos de momento.')
@@ -206,7 +231,7 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
         </button>
       )}
 
-      {offer && (
+      {available && offer && (
         <section aria-label="Proposta" className="order">
           <div className="ticket-head">
             <strong>#{offer.orderId} · {offer.vendorName}</strong>
