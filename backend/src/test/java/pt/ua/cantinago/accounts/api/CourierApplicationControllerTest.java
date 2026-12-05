@@ -184,6 +184,14 @@ class CourierApplicationControllerTest {
     }
 
     @Test
+    void customerCannotReject() throws Exception {
+        mvc.perform(post("/api/courier-applications/12/reject").with(ines()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Sem formação\"}"))
+                .andExpect(status().isForbidden());
+        verify(applications, never()).reject(anyLong(), anyLong(), any());
+    }
+
+    @Test
     void rejectWithBlankReasonIs400() throws Exception {
         mvc.perform(post("/api/courier-applications/12/reject").with(marta()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"  \"}"))

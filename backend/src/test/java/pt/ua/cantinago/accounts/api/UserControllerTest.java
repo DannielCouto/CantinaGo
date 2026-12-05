@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -26,6 +27,7 @@ import pt.ua.cantinago.ClockConfig;
 import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.InvalidCredentialsException;
 import pt.ua.cantinago.accounts.SecurityConfig;
+import pt.ua.cantinago.accounts.SessionTooOldException;
 import pt.ua.cantinago.accounts.domain.Role;
 import pt.ua.cantinago.accounts.domain.UserAccount;
 
@@ -57,12 +59,36 @@ class UserControllerTest {
     @Test
     void refreshReturnsNewTokenWithCurrentRoles() throws Exception {
         UserAccount approved = UserAccount.withId(8L, "Inês Carvalho", "ines@ua.test", Set.of(Role.CUSTOMER, Role.COURIER));
-        when(accounts.refresh(8L)).thenReturn(new AccountService.Login("fresh", approved));
+        Instant loggedIn = Instant.parse("2026-12-05T08:00:00Z");
+        when(accounts.refresh(8L, loggedIn)).thenReturn(new AccountService.Login("fresh", approved));
 
-        mvc.perform(post("/api/auth/refresh").with(jwt().jwt(j -> j.subject("8"))))
+        mvc.perform(post("/api/auth/refresh")
+                        .with(jwt().jwt(j -> j.subject("8").claim("auth_time", loggedIn))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").value("fresh"))
                 .andExpect(jsonPath("$.user.roles", org.hamcrest.Matchers.hasItem("COURIER")));
+    }
+
+    /** Tokens issued before the login time was added count from when they were issued. */
+    @Test
+    void refreshOfATokenWithoutLoginTimeCountsFromItsIssue() throws Exception {
+        Instant issued = Instant.parse("2026-12-05T09:00:00Z");
+        when(accounts.refresh(7L, issued)).thenReturn(new AccountService.Login("fresh", tiago));
+
+        mvc.perform(post("/api/auth/refresh").with(jwt().jwt(j -> j.subject("7").issuedAt(issued))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("fresh"));
+    }
+
+    @Test
+    void refreshOfASessionTooOldIs401ProblemDetail() throws Exception {
+        Instant loggedIn = Instant.parse("2026-12-04T08:00:00Z");
+        when(accounts.refresh(7L, loggedIn)).thenThrow(new SessionTooOldException());
+
+        mvc.perform(post("/api/auth/refresh")
+                        .with(jwt().jwt(j -> j.subject("7").claim("auth_time", loggedIn))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
     @Test

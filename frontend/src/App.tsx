@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { onSessionRefused, refreshSession, type Session } from './api'
 import CourierApplicationCard from './CourierApplicationCard'
 import CourierApplicationsPanel from './CourierApplicationsPanel'
@@ -45,7 +45,14 @@ export default function App() {
     setChosen(next)
   }
 
+  // The token in use now, so that a late answer for an earlier session (or after logout) is dropped.
+  const currentToken = useRef(session?.token)
+  useEffect(() => {
+    currentToken.current = session?.token
+  }, [session])
+
   function changeSession(next: Session | null) {
+    currentToken.current = next?.token
     saveSession(next)
     setSession(next)
     choose(null)
@@ -55,7 +62,10 @@ export default function App() {
   // SCRUM-30: once approved, the roles in the token are stale; get a new one and stay where they are.
   async function applicationApproved() {
     if (!session) return
-    const next = await refreshSession(session.token)
+    const asked = session.token
+    const next = await refreshSession(asked)
+    if (currentToken.current !== asked) return
+    currentToken.current = next.token
     choose('customer')
     saveSession(next)
     setSession(next)
