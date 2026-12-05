@@ -33,6 +33,7 @@ beforeEach(() => {
     'POST /api/deliveries/offer': () => Response.json(offer),
     'GET /api/earnings': () => Response.json({ deliveries: [], today: 4, thisMonth: 5.5, total: 7 }),
     'GET /api/stations': () => Response.json([]),
+    'GET /api/couriers/me/free-time': () => Response.json([]),
     'GET /api/reservations/active': () => new Response(null, { status: 204 }),
     'GET /api/rentals/active': () => new Response(null, { status: 204 }),
   }
@@ -81,5 +82,14 @@ describe('Courier space (SCRUM-576)', () => {
     await user.click(screen.getByRole('tab', { name: /Entregas/ }))
 
     expect(screen.getByRole('region', { name: 'Proposta' })).toHaveTextContent('Bar da Biblioteca')
+  })
+
+  it('has a tab for the free time of the week (US5.2)', async () => {
+    const user = userEvent.setup()
+    render(<CourierSpace token="t" />)
+
+    await user.click(screen.getByRole('tab', { name: 'Tempos livres' }))
+
+    expect(screen.getByRole('region', { name: 'Tempos livres' })).toBeInTheDocument()
   })
 })
