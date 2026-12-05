@@ -5,7 +5,7 @@ Funcionalidade: Gerir os pedidos no ponto de venda
   Contexto:
     Dado que são 11:00 de terça-feira
 
-  @SCRUM-128
+  @SCRUM-41 @SCRUM-128
   Cenário: A fila mostra os pedidos pagos pela hora de recolha
     Dado que a cliente "Inês" pagou um pedido da "Cantina do Crasto" para as 13:00
     E que a cliente "Rui" pagou um pedido da "Cantina do Crasto" para as 12:30
@@ -13,7 +13,7 @@ Funcionalidade: Gerir os pedidos no ponto de venda
     Quando consulta a fila da "Cantina do Crasto"
     Então a fila tem os pedidos de "Rui" e "Inês", por esta ordem
 
-  @SCRUM-125
+  @SCRUM-41 @SCRUM-125
   Cenário: Um pedido por pagar não aparece na fila
     Dado que a cliente "Inês" entrou na aplicação
     E que a cliente "Inês" tem um pedido por pagar
