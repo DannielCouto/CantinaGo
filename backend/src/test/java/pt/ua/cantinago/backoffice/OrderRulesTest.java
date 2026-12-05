@@ -13,7 +13,8 @@ class OrderRulesTest {
         OrderRules d = OrderRules.defaults();
         return new OrderRules(d.serviceRadiusKm(), d.campusLatitude(), d.campusLongitude(), d.campusFee(),
                 d.addressFee(), d.minLeadMinutes(), d.maxOrdersNormalBike(), d.maxOrdersCargoBike(),
-                d.acceptSeconds(), kmPerPercent == null ? null : new BigDecimal(kmPerPercent), margin);
+                d.acceptSeconds(), kmPerPercent == null ? null : new BigDecimal(kmPerPercent), margin,
+                d.minCouriersPerHour());
     }
 
     @Test
@@ -33,5 +34,19 @@ class OrderRulesTest {
     void marginMustNotBeNegative() {
         assertThatThrownBy(() -> withRange("0.5", -1)).isInstanceOf(IllegalArgumentException.class);
         assertThat(withRange("0.5", 0).rangeMarginPercent()).isZero();
+    }
+
+    /** SCRUM-46: fewer couriers than this in an hour is a shortage. */
+    @Test
+    void minimumCouriersPerHourDefaultsToTwoAndIsNotNegative() {
+        OrderRules d = OrderRules.defaults();
+        assertThat(d.minCouriersPerHour()).isEqualTo(2);
+        assertThat(new OrderRules(d.serviceRadiusKm(), d.campusLatitude(), d.campusLongitude(), d.campusFee(),
+                d.addressFee(), d.minLeadMinutes(), d.maxOrdersNormalBike(), d.maxOrdersCargoBike(), d.acceptSeconds(),
+                d.kmPerBatteryPercent(), d.rangeMarginPercent(), 0).minCouriersPerHour()).isZero();
+        assertThatThrownBy(() -> new OrderRules(d.serviceRadiusKm(), d.campusLatitude(), d.campusLongitude(),
+                d.campusFee(), d.addressFee(), d.minLeadMinutes(), d.maxOrdersNormalBike(), d.maxOrdersCargoBike(),
+                d.acceptSeconds(), d.kmPerBatteryPercent(), d.rangeMarginPercent(), -1))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

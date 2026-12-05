@@ -89,7 +89,8 @@ class RulesControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"serviceRadiusKm":3.0,"campusLatitude":40.63,"campusLongitude":-8.65,"campusFee":1.50,
                                  "addressFee":2.50,"minLeadMinutes":30,"maxOrdersNormalBike":2,"maxOrdersCargoBike":4,
-                                 "acceptSeconds":60,"kmPerBatteryPercent":0.5,"rangeMarginPercent":20}"""))
+                                 "acceptSeconds":60,"kmPerBatteryPercent":0.5,"rangeMarginPercent":20,
+                                 "minCouriersPerHour":2}"""))
                 .andExpect(status().isForbidden());
         org.mockito.Mockito.verifyNoInteractions(orderRules);
     }
@@ -97,7 +98,7 @@ class RulesControllerTest {
     private static final String ORDER_BODY = """
             {"serviceRadiusKm":2.0,"campusLatitude":40.63128,"campusLongitude":-8.65744,"campusFee":1.50,
              "addressFee":2.50,"minLeadMinutes":30,"maxOrdersNormalBike":2,"maxOrdersCargoBike":4,
-             "acceptSeconds":60,"kmPerBatteryPercent":0.4,"rangeMarginPercent":25}""";
+             "acceptSeconds":60,"kmPerBatteryPercent":0.4,"rangeMarginPercent":25,"minCouriersPerHour":3}""";
 
     /** SCRUM-49: the manager sets the BR18 range values with the other delivery rules. */
     @Test
@@ -106,14 +107,15 @@ class RulesControllerTest {
         pt.ua.cantinago.backoffice.OrderRules expected = new pt.ua.cantinago.backoffice.OrderRules(
                 d.serviceRadiusKm(), d.campusLatitude(), d.campusLongitude(), d.campusFee(), d.addressFee(),
                 d.minLeadMinutes(), d.maxOrdersNormalBike(), d.maxOrdersCargoBike(), d.acceptSeconds(),
-                new BigDecimal("0.4"), 25);
+                new BigDecimal("0.4"), 25, 3);
         when(orderRules.update(any())).thenAnswer(i -> i.getArgument(0));
 
         mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
                         .contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kmPerBatteryPercent").value(0.4))
-                .andExpect(jsonPath("$.rangeMarginPercent").value(25));
+                .andExpect(jsonPath("$.rangeMarginPercent").value(25))
+                .andExpect(jsonPath("$.minCouriersPerHour").value(3));
         org.mockito.ArgumentCaptor<pt.ua.cantinago.backoffice.OrderRules> sent =
                 org.mockito.ArgumentCaptor.forClass(pt.ua.cantinago.backoffice.OrderRules.class);
         verify(orderRules).update(sent.capture());
@@ -129,7 +131,9 @@ class RulesControllerTest {
             ORDER_BODY.replace(",\"kmPerBatteryPercent\":0.4", ""),
             // review fix: values the column cannot hold are 400, not a 500 from the database
             ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":1000"),
-            ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":0.015")}) {
+            ORDER_BODY.replace("\"kmPerBatteryPercent\":0.4", "\"kmPerBatteryPercent\":0.015"),
+            // SCRUM-46
+            ORDER_BODY.replace("\"minCouriersPerHour\":3", "\"minCouriersPerHour\":-1")}) {
             mvc.perform(put("/api/rules/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())

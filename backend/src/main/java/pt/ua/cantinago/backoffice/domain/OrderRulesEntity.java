@@ -27,6 +27,7 @@ public class OrderRulesEntity {
     private int acceptSeconds;
     private BigDecimal kmPerBatteryPercent;
     private int rangeMarginPercent;
+    private int minCouriersPerHour;
 
     protected OrderRulesEntity() {
         // JPA
@@ -34,7 +35,8 @@ public class OrderRulesEntity {
 
     public OrderRules toRules() {
         return new OrderRules(serviceRadiusKm, campusLatitude, campusLongitude, campusFee, addressFee, minLeadMinutes,
-                maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent, rangeMarginPercent);
+                maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent, rangeMarginPercent,
+                minCouriersPerHour);
     }
 
     public void apply(OrderRules r) {
@@ -49,5 +51,6 @@ public class OrderRulesEntity {
         acceptSeconds = r.acceptSeconds();
         kmPerBatteryPercent = r.kmPerBatteryPercent();
         rangeMarginPercent = r.rangeMarginPercent();
+        minCouriersPerHour = r.minCouriersPerHour();
     }
 }
