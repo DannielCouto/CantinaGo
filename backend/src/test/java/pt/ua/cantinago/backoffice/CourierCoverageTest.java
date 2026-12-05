@@ -48,6 +48,14 @@ class CourierCoverageTest {
     }
 
     @Test
+    void aGapInsideTheHourBreaksIt() {
+        CourierCoverage c = CourierCoverage.of(List.of(slot(6, DayOfWeek.MONDAY, "12:00", "12:15"),
+                slot(6, DayOfWeek.MONDAY, "12:30", "13:00")), 2);
+
+        assertThat(count(c, DayOfWeek.MONDAY, 12)).isZero();
+    }
+
+    @Test
     void twoCouriersEachCoveringHalfAnHourDoNotMakeOne() {
         CourierCoverage c = CourierCoverage.of(List.of(slot(6, DayOfWeek.MONDAY, "10:00", "11:30"),
                 slot(9, DayOfWeek.MONDAY, "11:30", "13:00")), 2);
