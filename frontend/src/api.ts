@@ -289,6 +289,18 @@ export interface Vendor {
   openNow: boolean
   /** Weekdays (BR16). */
   windows: ServiceWindow[]
+  /** SCRUM-33: delivery times it takes orders for, within `windows`; empty: no orders. */
+  orderWindows?: ServiceWindow[]
+}
+
+/** The windows a point of sale takes orders for (its whole service when unknown). */
+export function orderWindowsOf(vendor: Vendor): ServiceWindow[] {
+  return vendor.orderWindows ?? vendor.windows
+}
+
+/** SCRUM-33: replaces the ordering hours ("12:00"); none stops taking orders. */
+export function setOrderHours(token: string, vendorId: number, windows: ServiceWindow[]): Promise<Vendor> {
+  return request<Vendor>(path`/api/vendors/${vendorId}/order-hours`, { method: 'PUT', token, body: { windows } })
 }
 
 export interface Product {

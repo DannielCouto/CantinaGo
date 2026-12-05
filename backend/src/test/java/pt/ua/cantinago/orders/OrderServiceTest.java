@@ -154,6 +154,17 @@ class OrderServiceTest {
                 .isInstanceOf(OrderRejectedException.class);
     }
 
+    /** US2.3, BR16: the staff stopped taking orders for after 13:30; the canteen still serves. */
+    @Test
+    void br16OutsideTheOrderingHoursIsRefused() {
+        crasto.setOrderWindows(List.of(new ServiceWindow(LocalTime.of(11, 30), LocalTime.of(13, 30))));
+
+        assertThatThrownBy(() -> service.place(INES, 2L, List.of(new LineRequest(20L, 1)), room(),
+                        Instant.parse("2026-11-24T13:31:00Z")))
+                .isInstanceOf(OrderRejectedException.class)
+                .hasMessageContaining("does not take orders");
+    }
+
     /** US2.1: a sold-out product cannot go in the order. */
     @Test
     void soldOutProductIsRefused() {

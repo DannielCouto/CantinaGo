@@ -65,6 +65,18 @@ public class OrderSteps {
         cart(vendor);
     }
 
+    /** US2.3: as the user logged in; the answer is kept for the next steps. */
+    @E("a {string} aceita encomendas das {int}:{int} às {int}:{int}")
+    public void takesOrders(String vendor, int h1, int m1, int h2, int m2) {
+        Map<String, Object> window = Map.of("opensAt", "%02d:%02d".formatted(h1, m1),
+                "closesAt", "%02d:%02d".formatted(h2, m2));
+        ResponseEntity<Map<String, Object>> res = api.asCurrent(api.client().put()
+                        .uri("/api/vendors/{id}/order-hours", vendorId(vendor))
+                        .body(Map.of("windows", List.of(window))))
+                .retrieve().toEntity(Api.MAP);
+        api.remember(res.getStatusCode(), res.getBody());
+    }
+
     @Dado("que a cliente {string} entrou na aplicação")
     public void customerLoggedIn(String name) {
         api.login(CUSTOMERS.get(name));

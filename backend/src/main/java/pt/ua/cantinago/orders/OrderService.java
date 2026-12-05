@@ -70,6 +70,9 @@ public class OrderService {
         if (!vendor.hours().isOpenAt(at)) {
             throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
         }
+        if (!vendor.orderHours().isOpenAt(at)) {
+            throw new OrderRejectedException(vendor.getName() + " does not take orders for the requested time");
+        }
         DeliveryLocation location = locate(where, r);
         List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l, at.toLocalDate())).toList();
         return orders.save(new Order(customerId, vendorId, vendor.getName(), orderLines, location, deliverAt,

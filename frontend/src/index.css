@@ -1009,3 +1009,23 @@ button.small {
   border-radius: 4px;
   background: var(--accent);
 }
+
+.order-hours fieldset {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.order-hours-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.order-hours-row input[type='time'] {
+  margin-left: 0.25rem;
+}

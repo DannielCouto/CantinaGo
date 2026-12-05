@@ -214,6 +214,21 @@ describe('Suggested delivery time (US3.2)', () => {
     expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T11:30')
   })
 
+  it('suggests a time within the ordering hours (SCRUM-33)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/vendors': () => Response.json([{ ...vendors[0], orderWindows: [{ opensAt: '12:15:00', closesAt: '13:00:00' }] }]),
+      'GET /api/vendors/2/products?date=2026-12-07': () => Response.json(products),
+    })
+    const user = setup()
+    render(<CustomerPanel token="t" />)
+
+    await user.selectOptions(await screen.findByLabelText('Dia'), '2026-12-07')
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T12:15')
+  })
+
   it('follows the day when it changes with dishes in the cart', async () => {
     const user = setup()
     render(<CustomerPanel token="t" />)
