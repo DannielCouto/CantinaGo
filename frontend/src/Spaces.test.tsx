@@ -121,4 +121,21 @@ describe('Spaces (SCRUM-574)', () => {
     expect(courierTabs()).not.toBeInTheDocument()
     expect(bikes()).toBeInTheDocument()
   })
+
+  it('shows the service manager the KPIs (SCRUM-585)', async () => {
+    logIn('Marta Ribeiro', ['MANAGER'])
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: 'Indicadores' })).toBeInTheDocument()
+  })
+
+  it('does not show the KPIs to the fleet operator (SCRUM-585)', () => {
+    logIn('Sofia Martins', ['OPERATOR'])
+
+    render(<App />)
+
+    expect(bikes()).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Indicadores' })).not.toBeInTheDocument()
+  })
 })

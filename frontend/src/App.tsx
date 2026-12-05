@@ -3,6 +3,7 @@ import { onSessionRefused, type Session } from './api'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
+import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
 import RulesPanel from './RulesPanel'
@@ -20,6 +21,7 @@ function ManagementSpace({ session }: { session: Session }) {
   const manager = user.roles.includes('MANAGER')
   return (
     <>
+      {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
