@@ -264,4 +264,28 @@ describe('Suggested delivery time (US3.2)', () => {
 
     expect(within(card).queryByRole('button', { name: /Reportar problema/ })).not.toBeInTheDocument()
   })
+
+  it('asks for a rating once the order is delivered (SCRUM-60)', async () => {
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem: null, rating: null }]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+
+    expect(within(card).getByRole('radiogroup', { name: 'Avalia a entrega' })).toBeInTheDocument()
+  })
+
+  it('shows the rating given instead of the form (SCRUM-60)', async () => {
+    const rating = { stars: 4, comment: 'Chegou quente', ratedAt: '2026-11-24T14:00:00Z' }
+    mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem: null, rating }]) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+
+    expect(card).toHaveTextContent('A tua avaliação: 4 de 5 estrelas')
+    expect(within(card).queryByRole('radiogroup')).not.toBeInTheDocument()
+  })
 })

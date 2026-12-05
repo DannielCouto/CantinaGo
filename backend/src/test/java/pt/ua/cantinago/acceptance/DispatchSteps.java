@@ -295,6 +295,41 @@ public class DispatchSteps {
         assertThat(deliveries).noneMatch(d -> ((Number) d.get("id")).longValue() == current);
     }
 
+    @Dado("que a cliente {string} deu {int} estrelas à entrega")
+    public void rated(String customer, int stars) {
+        rates(customer, stars, "");
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Quando("a cliente {string} dá {int} estrelas à entrega, com o comentário {string}")
+    public void rates(String customer, int stars, String comment) {
+        api.login(PEOPLE.get(customer));
+        post("/api/orders/{id}/rating", current, Map.of("stars", stars, "comment", comment));
+    }
+
+    @Entao("a avaliação é recusada com o estado {int}")
+    public void ratingRefused(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @Entao("o estafeta {string} vê {int} estrelas nessa entrega")
+    public void courierSeesStars(String courier, int stars) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> done = (List<Map<String, Object>>) e.get("deliveries");
+        assertThat(done).filteredOn(d -> ((Number) d.get("orderId")).longValue() == current)
+                .singleElement().satisfies(d -> assertThat(d).containsEntry("stars", stars));
+    }
+
+    @E("a média de avaliações do estafeta {string} inclui essa entrega")
+    public void averageIncludesIt(String courier) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
+        assertThat(((Number) e.get("ratings")).intValue()).isPositive();
+        assertThat(e.get("averageRating")).isNotNull();
+    }
+
     private BigDecimal earnings(String courier) {
         api.login(PEOPLE.get(courier));
         Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);

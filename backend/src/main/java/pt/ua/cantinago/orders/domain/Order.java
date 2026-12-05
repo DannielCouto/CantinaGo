@@ -72,6 +72,10 @@ public class Order {
     @Embedded
     private Assistance assistance;
 
+    /** SCRUM-60: null until the customer rates the delivery. */
+    @Embedded
+    private Rating rating;
+
     protected Order() {
         // JPA
     }
@@ -193,6 +197,18 @@ public class Order {
         }
     }
 
+    /** SCRUM-60: the customer rates a delivered order once, from 1 to 5 stars. */
+    public void rate(int stars, String comment, Instant at) {
+        require(OrderStatus.DELIVERED);
+        if (stars < 1 || stars > 5) {
+            throw new IllegalArgumentException("A rating is from 1 to 5 stars");
+        }
+        if (rating != null) {
+            throw new IllegalStateException("Order " + id + " was already rated");
+        }
+        rating = new Rating(stars, comment, at);
+    }
+
     /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */
     public BigDecimal courierEarning() {
         return status == OrderStatus.DELIVERED ? deliveryFee.add(tip) : BigDecimal.ZERO.setScale(2);
@@ -290,5 +306,9 @@ public class Order {
 
     public Assistance getAssistance() {
         return assistance;
+    }
+
+    public Rating getRating() {
+        return rating;
     }
 }

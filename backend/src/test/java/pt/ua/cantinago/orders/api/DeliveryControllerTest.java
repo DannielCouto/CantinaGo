@@ -197,7 +197,7 @@ class DeliveryControllerTest {
     @Test
     void earnings() throws Exception {
         when(dispatch.earnings(6L)).thenReturn(new Earnings(List.of(), new BigDecimal("4.00"), new BigDecimal("5.50"),
-                new BigDecimal("7.00")));
+                new BigDecimal("7.00"), null, 0));
 
         mvc.perform(get("/api/earnings").with(tiago()))
                 .andExpect(status().isOk())

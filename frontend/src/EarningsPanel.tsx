@@ -8,7 +8,7 @@ interface Props {
 
 const REFRESH_MS = 5000
 
-/** US9.1: what the courier earned per delivery, today and this month. */
+/** US9.1: what the courier earned per delivery, today and this month; SCRUM-60: how customers rated it. */
 export default function EarningsPanel({ token }: Props) {
   const [earnings, setEarnings] = useState<Earnings | null>(null)
 
@@ -43,6 +43,14 @@ export default function EarningsPanel({ token }: Props) {
             <span className="count-label">Total</span>
             <span className="count">{euros(earnings.total)}</span>
           </li>
+          <li>
+            <span className="count-label">Avaliação média</span>
+            <span className="count">
+              {earnings.averageRating == null
+                ? 'sem avaliações'
+                : `${earnings.averageRating.toLocaleString('pt-PT')} ★ (${earnings.ratings})`}
+            </span>
+          </li>
         </ul>
       )}
       {earnings?.deliveries.length === 0 && <p className="empty">Ainda não fizeste entregas.</p>}
@@ -57,6 +65,7 @@ export default function EarningsPanel({ token }: Props) {
                   <span className="muted dish-desc">
                     {dayHourMinute(d.deliveredAt)} · entrega {euros(d.fee)}
                     {d.tip > 0 && ` · gorjeta ${euros(d.tip)}`}
+                    {d.stars != null && ` · ${d.stars} ★`}
                   </span>
                 </div>
                 <span className="price">{euros(d.earning)}</span>

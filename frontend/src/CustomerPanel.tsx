@@ -13,6 +13,7 @@ import {
   type Product,
   type Vendor,
 } from './api'
+import RatingForm from './RatingForm'
 import ProblemForm from './ProblemForm'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
@@ -321,6 +322,18 @@ export default function CustomerPanel({ token }: Props) {
                 )
               }
             />
+          )}
+          {o.status === 'DELIVERED' && !o.rating && (
+            <RatingForm
+              token={token}
+              orderId={o.id}
+              onRated={(rated) => setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, rating: rated.rating } : x)))}
+            />
+          )}
+          {o.rating && (
+            <p className="muted">
+              A tua avaliação: {o.rating.stars} de 5 estrelas <span aria-hidden="true">{'★'.repeat(o.rating.stars)}</span>
+            </p>
           )}
           {o.problem && <p className={o.problem.status === 'REJECTED' ? 'error' : 'ok'}>{problemText(o.problem)}</p>}
         </section>

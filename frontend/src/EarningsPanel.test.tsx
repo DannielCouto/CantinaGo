@@ -60,4 +60,35 @@ describe('EarningsPanel (US9.1)', () => {
 
     expect(await screen.findByText('Ainda não fizeste entregas.')).toBeInTheDocument()
   })
+
+  it('shows how customers rated the deliveries (SCRUM-60)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/earnings': () =>
+        Response.json({
+          ...earnings,
+          averageRating: 4.5,
+          ratings: 2,
+          deliveries: [
+            { orderId: 101, vendorName: 'Cantina do Crasto', deliveredAt: '2026-11-24T13:05:00Z', fee: 1.5, tip: 0, earning: 1.5, stars: 5 },
+            { orderId: 98, vendorName: 'Bar da Biblioteca', deliveredAt: '2026-11-23T12:10:00Z', fee: 2.5, tip: 0, earning: 2.5, stars: null },
+          ],
+        }),
+    })
+
+    render(<EarningsPanel token="t" />)
+
+    expect(await screen.findByRole('list', { name: 'Ganhos' })).toHaveTextContent('Avaliação média4,5 ★ (2)')
+    const rows = within(screen.getByRole('list', { name: 'Ganhos por entrega' })).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('5 ★')
+    expect(rows[1]).not.toHaveTextContent('★')
+  })
+
+  it('shows no average before any rating (SCRUM-60)', async () => {
+    mockApi({ ...base, 'GET /api/earnings': () => Response.json({ ...earnings, averageRating: null, ratings: 0 }) })
+
+    render(<EarningsPanel token="t" />)
+
+    expect(await screen.findByRole('list', { name: 'Ganhos' })).toHaveTextContent('Avaliação médiasem avaliações')
+  })
 })

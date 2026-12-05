@@ -131,6 +131,16 @@ public class OrderService {
         return o;
     }
 
+    /** SCRUM-60: the customer rates their own delivered order. */
+    @Transactional
+    public Order rate(long customerId, long orderId, int stars, String comment) {
+        Order o = orders.findByIdForUpdate(orderId)
+                .filter(x -> x.getCustomerId() == customerId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        o.rate(stars, comment == null ? "" : comment.strip(), clock.instant());
+        return o;
+    }
+
     /** US3.4: the customer cancels before preparation; a paid order is refunded. */
     @Transactional
     public Order cancel(long customerId, long orderId) {

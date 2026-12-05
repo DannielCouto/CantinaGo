@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +46,8 @@ public class OrderController {
 
     public record PayRequest(@NotNull PaymentMethod method) {}
 
+    public record RatingRequest(int stars, @Size(max = 300) String comment) {}
+
     public record BuildingDto(Long id, String name, double latitude, double longitude, List<String> rooms) {
 
         static BuildingDto from(Building b) {
@@ -71,6 +74,14 @@ public class OrderController {
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return OrderDto.from(orders.cancel(userId(jwt), id));
+    }
+
+    /** SCRUM-60: 1 to 5 stars, once, on a delivered order. */
+    @PostMapping("/api/orders/{id}/rating")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto rate(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody RatingRequest req) {
+        Order o = orders.rate(userId(jwt), id, req.stars(), req.comment());
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
     }
 
     @GetMapping("/api/orders/{id}")

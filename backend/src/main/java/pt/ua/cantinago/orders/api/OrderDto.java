@@ -10,6 +10,7 @@ import pt.ua.cantinago.orders.domain.OrderLine;
 import pt.ua.cantinago.orders.domain.OrderStatus;
 import pt.ua.cantinago.orders.domain.ProblemReport;
 import pt.ua.cantinago.orders.domain.ProblemStatus;
+import pt.ua.cantinago.orders.domain.Rating;
 
 /**
  * The customer's view of an order. It carries the delivery code the customer gives the courier
@@ -18,7 +19,7 @@ import pt.ua.cantinago.orders.domain.ProblemStatus;
 public record OrderDto(Long id, long vendorId, String vendorName, OrderStatus status, List<OrderLine> lines,
         LocationKind locationKind, String location, Instant deliverAt, Instant createdAt, BigDecimal itemsTotal,
         BigDecimal deliveryFee, BigDecimal tip, BigDecimal total, PaymentMethod paymentMethod, String deliveryCode,
-        ProblemSummary problem) {
+        ProblemSummary problem, Rating rating) {
 
     /** SCRUM-61: the customer's report on this order and what the assistance decided. */
     public record ProblemSummary(long id, ProblemStatus status, BigDecimal refundAmount, String rejectionReason,
@@ -38,6 +39,6 @@ public record OrderDto(Long id, long vendorId, String vendorName, OrderStatus st
         return new OrderDto(o.getId(), o.getVendorId(), o.getVendorName(), o.getStatus(), o.getLines(),
                 o.getLocation().getKind(), o.getLocation().describe(), o.getDeliverAt(), o.getCreatedAt(),
                 o.getItemsTotal(), o.getDeliveryFee(), o.getTip(), o.total(), o.getPaymentMethod(), o.getDeliveryCode(),
-                ProblemSummary.from(problem));
+                ProblemSummary.from(problem), o.getRating());
     }
 }

@@ -356,6 +356,19 @@ export interface Order {
   deliveryCode: string
   /** SCRUM-61: the customer's report on a delivered order, if any. */
   problem?: ProblemSummary | null
+  /** SCRUM-60: how the customer rated the delivery, if they did. */
+  rating?: Rating | null
+}
+
+export interface Rating {
+  stars: number
+  comment: string | null
+  ratedAt: string
+}
+
+/** SCRUM-60: 1 to 5 stars, once, on a delivered order. */
+export function rateOrder(token: string, orderId: number, stars: number, comment: string): Promise<Order> {
+  return request<Order>(path`/api/orders/${orderId}/rating`, { method: 'POST', token, body: { stars, comment } })
 }
 
 export type ProblemStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
@@ -553,10 +566,22 @@ export interface AssistedOrder {
 }
 
 export interface Earnings {
-  deliveries: { orderId: number; vendorName: string; deliveredAt: string; fee: number; tip: number; earning: number }[]
+  deliveries: {
+    orderId: number
+    vendorName: string
+    deliveredAt: string
+    fee: number
+    tip: number
+    earning: number
+    /** SCRUM-60: null until the customer rates it. */
+    stars?: number | null
+  }[]
   today: number
   thisMonth: number
   total: number
+  /** SCRUM-60: average stars of the rated deliveries, to one decimal; null with none. */
+  averageRating?: number | null
+  ratings?: number
 }
 
 export async function requestOffer(token: string): Promise<Offer | null> {

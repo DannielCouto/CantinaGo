@@ -843,6 +843,49 @@ button.small {
   margin-top: 0.5rem;
 }
 
+.rating-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.rating-form input[aria-label^='Comentário'] {
+  flex: 1 1 12rem;
+}
+
+.stars {
+  display: flex;
+}
+
+.star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.5rem;
+  color: var(--line);
+  cursor: pointer;
+}
+
+.star.on {
+  color: #d99a00;
+}
+
+.star input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.star:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .problem-form {
   display: grid;
   gap: 0.5rem;
