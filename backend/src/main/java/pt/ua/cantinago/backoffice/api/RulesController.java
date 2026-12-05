@@ -44,12 +44,13 @@ public class RulesController {
             @Min(1) int acceptSeconds,
             @NotNull @DecimalMin("0.01") @DecimalMax("999.99") @Digits(integer = 3, fraction = 2)
                     BigDecimal kmPerBatteryPercent,
-            @Min(0) int rangeMarginPercent) {
+            @Min(0) int rangeMarginPercent,
+            @Min(0) int minCouriersPerHour) {
 
         OrderRules toRules() {
             return new OrderRules(serviceRadiusKm, campusLatitude, campusLongitude, campusFee, addressFee,
                     minLeadMinutes, maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent,
-                    rangeMarginPercent);
+                    rangeMarginPercent, minCouriersPerHour);
         }
     }
 

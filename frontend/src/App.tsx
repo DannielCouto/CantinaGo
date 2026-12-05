@@ -3,6 +3,7 @@ import { onSessionRefused, refreshSession, type Session } from './api'
 import AssistancePanel from './AssistancePanel'
 import CourierApplicationCard from './CourierApplicationCard'
 import CourierApplicationsPanel from './CourierApplicationsPanel'
+import CourierCoveragePanel from './CourierCoveragePanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
@@ -33,6 +34,7 @@ function ManagementSpace({ session }: { session: Session }) {
       {manager && <CourierApplicationsPanel token={token} />}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
+      {(manager || admin) && <CourierCoveragePanel token={token} />}
       {(manager || admin) && <PayoutsPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}

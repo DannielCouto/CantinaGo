@@ -14,7 +14,7 @@ import org.springframework.http.ResponseEntity;
 /** US5.2: the courier's weekly free time, through the API. */
 public class FreeTimeSteps {
 
-    private static final Map<String, String> PEOPLE = Map.of("Tiago", "tiago@ua.test");
+    private static final Map<String, String> PEOPLE = Map.of("Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test");
     private static final Map<String, String> DAYS = Map.of("segunda-feira", "MONDAY", "terça-feira", "TUESDAY",
             "quarta-feira", "WEDNESDAY", "quinta-feira", "THURSDAY", "sexta-feira", "FRIDAY", "sábado", "SATURDAY",
             "domingo", "SUNDAY");

@@ -16,6 +16,7 @@ import java.math.BigDecimal;
  * @param acceptSeconds BR17 time a courier has to accept a proposed order
  * @param kmPerBatteryPercent BR18 kilometres an e-bike rides per % of battery
  * @param rangeMarginPercent BR18 safety margin added to the trip before comparing it with the range
+ * @param minCouriersPerHour US5.3 fewer couriers expected than this in an hour is a shortage
  */
 public record OrderRules(
         BigDecimal serviceRadiusKm,
@@ -28,7 +29,8 @@ public record OrderRules(
         int maxOrdersCargoBike,
         int acceptSeconds,
         BigDecimal kmPerBatteryPercent,
-        int rangeMarginPercent) {
+        int rangeMarginPercent,
+        int minCouriersPerHour) {
 
     public OrderRules {
         require(serviceRadiusKm != null && serviceRadiusKm.signum() > 0, "serviceRadiusKm must be positive");
@@ -43,12 +45,13 @@ public record OrderRules(
         require(kmPerBatteryPercent != null && kmPerBatteryPercent.signum() > 0,
                 "kmPerBatteryPercent must be positive");
         require(rangeMarginPercent >= 0, "rangeMarginPercent must not be negative");
+        require(minCouriersPerHour >= 0, "minCouriersPerHour must not be negative");
     }
 
     /** The initial values of Product Specs 3.2; the campus centre is the Reitoria. */
     public static OrderRules defaults() {
         return new OrderRules(new BigDecimal("2.0"), 40.63128, -8.65744, new BigDecimal("1.50"),
-                new BigDecimal("2.50"), 30, 2, 4, 60, new BigDecimal("0.50"), 20);
+                new BigDecimal("2.50"), 30, 2, 4, 60, new BigDecimal("0.50"), 20, 2);
     }
 
     private static void require(boolean condition, String message) {
