@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.accounts.AccountService;
@@ -21,10 +22,14 @@ import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.AssistanceService;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
+import pt.ua.cantinago.orders.domain.CourierAvailability;
 import pt.ua.cantinago.orders.domain.IncidentKind;
 import pt.ua.cantinago.orders.domain.Order;
 
-/** The courier takes orders (US6.1), delivers them (US3.7) and sees the earnings (US9.1). */
+/**
+ * The courier switches availability (US5.1), takes orders (US6.1), delivers them (US3.7) and sees the
+ * earnings (US9.1).
+ */
 @RestController
 @PreAuthorize("hasRole('COURIER')")
 public class DeliveryController {
@@ -46,7 +51,29 @@ public class DeliveryController {
 
     public record DeliverRequest(@NotBlank String code) {}
 
+    /** {@code changedAt} is null when the courier never switched. */
+    public record AvailabilityDto(boolean available, Instant changedAt) {
+        static AvailabilityDto from(CourierAvailability a) {
+            return new AvailabilityDto(a.isAvailable(), a.getChangedAt());
+        }
+    }
+
+    public record AvailabilityRequest(@NotNull Boolean available) {}
+
     public record IncidentRequest(@NotNull IncidentKind kind, @Size(max = 300) String description) {}
+
+    /** SCRUM-44 */
+    @GetMapping("/api/couriers/me/availability")
+    public AvailabilityDto availability(@AuthenticationPrincipal Jwt jwt) {
+        return AvailabilityDto.from(dispatch.availability(courierId(jwt)));
+    }
+
+    /** SCRUM-44: switching off withdraws the order currently proposed to the courier. */
+    @PutMapping("/api/couriers/me/availability")
+    public AvailabilityDto setAvailability(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody AvailabilityRequest req) {
+        return AvailabilityDto.from(dispatch.setAvailable(courierId(jwt), req.available()));
+    }
 
     /** BR17: the offer must be accepted before {@code expiresAt}. */
     @PostMapping("/api/deliveries/offer")

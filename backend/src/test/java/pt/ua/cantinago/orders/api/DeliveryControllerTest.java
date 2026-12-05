@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +37,7 @@ import pt.ua.cantinago.orders.CannotTakeOrderException;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
 import pt.ua.cantinago.orders.OrderService;
+import pt.ua.cantinago.orders.domain.CourierAvailability;
 import pt.ua.cantinago.orders.domain.IncidentKind;
 import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderFixtures;
@@ -225,5 +227,48 @@ class DeliveryControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"pickup-token\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PICKED_UP"));
+    }
+
+    /** SCRUM-44: a courier who never switched is unavailable. */
+    @Test
+    void availabilityDefaultsToOff() throws Exception {
+        when(dispatch.availability(6L)).thenReturn(CourierAvailability.never(6L));
+
+        mvc.perform(get("/api/couriers/me/availability").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.changedAt").doesNotExist());
+    }
+
+    @Test
+    void courierSwitchesOn() throws Exception {
+        when(dispatch.setAvailable(6L, true)).thenReturn(CourierAvailability.of(6L, true, OrderFixtures.T));
+
+        mvc.perform(put("/api/couriers/me/availability").with(tiago())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"available\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.changedAt").value("2026-11-24T12:00:00Z"));
+        verify(dispatch).setAvailable(6L, true);
+    }
+
+    @Test
+    void switchingWithoutTheFlagIs400() throws Exception {
+        mvc.perform(put("/api/couriers/me/availability").with(tiago())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void customerCannotSwitchAvailability() throws Exception {
+        mvc.perform(put("/api/couriers/me/availability")
+                        .with(jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"available\": true}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void availabilityWithoutTokenIs401() throws Exception {
+        mvc.perform(get("/api/couriers/me/availability")).andExpect(status().isUnauthorized());
     }
 }
