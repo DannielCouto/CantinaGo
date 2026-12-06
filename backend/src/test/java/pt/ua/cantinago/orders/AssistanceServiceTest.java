@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -20,6 +21,9 @@ import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.orders.domain.Proposal;
+import pt.ua.cantinago.orders.domain.ProposalRepository;
+import pt.ua.cantinago.orders.domain.ProposalStatus;
 import pt.ua.cantinago.payments.PaymentService;
 
 /** SCRUM-62 */
@@ -31,8 +35,9 @@ class AssistanceServiceTest {
 
     private final OrderRepository orders = mock(OrderRepository.class);
     private final PaymentService payments = mock(PaymentService.class);
+    private final ProposalRepository proposals = mock(ProposalRepository.class);
     private final AssistanceService service =
-            new AssistanceService(orders, payments, Clock.fixed(NOW, ZoneOffset.UTC));
+            new AssistanceService(orders, proposals, payments, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Order stored(long id, OrderStatus status) {
         Order o = OrderFixtures.order(status);
@@ -90,6 +95,32 @@ class AssistanceServiceTest {
 
         assertThatThrownBy(() -> service.cancel(SOFIA, 101L, "x")).isInstanceOf(IllegalStateException.class);
         verify(payments, never()).refundOrder(anyLong());
+    }
+
+    /** SCRUM-50: back to the queue, with a new pickup QR, and never proposed to the same courier again. */
+    @Test
+    void releasingPutsTheOrderBackInTheQueue() {
+        Order o = stored(101L, OrderStatus.ASSIGNED);
+        Proposal accepted = Proposal.of(101L, TIAGO, NOW.minusSeconds(600), Duration.ofSeconds(60));
+        accepted.accept();
+        when(proposals.findFirstByOrderIdAndCourierIdAndStatus(101L, TIAGO, ProposalStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+
+        service.release(101L);
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.READY);
+        assertThat(o.getCourierId()).isNull();
+        assertThat(o.getPickupToken()).isNotEqualTo("pickup-token").hasSizeGreaterThan(16);
+        assertThat(accepted.getStatus()).isEqualTo(ProposalStatus.REFUSED);
+        verify(payments, never()).refundOrder(anyLong());
+    }
+
+    @Test
+    void aPickedUpOrderIsNotReleased() {
+        Order o = stored(101L, OrderStatus.PICKED_UP);
+
+        assertThatThrownBy(() -> service.release(101L)).isInstanceOf(IllegalStateException.class);
+        assertThat(o.getCourierId()).isEqualTo(TIAGO);
     }
 
     @Test

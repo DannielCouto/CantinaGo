@@ -53,6 +53,29 @@ describe('MenuBrowser (US2.1)', () => {
     expect(screen.getByText(/11:30–14:30 e 19:00–21:00/)).toBeInTheDocument()
   })
 
+  it('shows when the point of sale takes orders, if narrower than its service (SCRUM-33)', async () => {
+    mockApi({
+      'GET /api/vendors': () =>
+        Response.json([{ ...vendors[0], orderWindows: [{ opensAt: '12:00:00', closesAt: '13:30:00' }] }, vendors[1]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+    })
+
+    render(<MenuBrowser />)
+
+    expect(await screen.findByText(/encomendas para as 12:00–13:30/)).toBeInTheDocument()
+  })
+
+  it('says when the point of sale takes no orders (SCRUM-33)', async () => {
+    mockApi({
+      'GET /api/vendors': () => Response.json([{ ...vendors[0], orderWindows: [] }, vendors[1]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+    })
+
+    render(<MenuBrowser />)
+
+    expect(await screen.findByText(/não aceita encomendas/)).toBeInTheDocument()
+  })
+
   it('says when the point of sale is closed', async () => {
     mockApi({
       'GET /api/vendors': () => Response.json(vendors),
@@ -104,6 +127,18 @@ describe('MenuBrowser by day (US2.1)', () => {
 })
 
 describe('StaffPanel (US2.2)', () => {
+  it('lets the staff set the ordering hours (SCRUM-33)', async () => {
+    mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () => Response.json([]),
+    })
+
+    render(<StaffPanel token="t" />)
+
+    expect(await screen.findByRole('group', { name: 'Horário de encomendas' })).toBeInTheDocument()
+  })
+
   it('marks a dish as sold out', async () => {
     const fetchMock = mockApi({
       'GET /api/vendors/mine': () => Response.json([vendors[0]]),

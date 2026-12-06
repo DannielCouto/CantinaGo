@@ -10,7 +10,9 @@ import {
   type QueuedOrder,
   type Vendor,
 } from './api'
+import OrderHoursForm from './OrderHoursForm'
 import QrReader from './QrReader'
+import TopDishesCard from './TopDishesCard'
 import { dayHourMinute, euros } from './time'
 
 const REFRESH_MS = 5000
@@ -25,7 +27,10 @@ function message(err: unknown) {
   return err instanceof Error ? err.message : 'Erro inesperado.'
 }
 
-/** US2.2: staff marks the dishes of their point of sale as sold out, or back in stock. */
+/**
+ * US2.2: staff marks the dishes of their point of sale as sold out, or back in stock; SCRUM-33: sets
+ * when it takes orders.
+ */
 export default function StaffPanel({ token }: Props) {
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [menu, setMenu] = useState<Product[]>([])
@@ -108,6 +113,7 @@ export default function StaffPanel({ token }: Props) {
           {error}
         </p>
       )}
+      {vendor && <OrderHoursForm key={vendor.id} token={token} vendor={vendor} onSaved={setVendor} />}
       <h3>Fila de pedidos</h3>
       {queue.length === 0 && <p className="empty">Sem pedidos pagos.</p>}
       <ul className="tickets" aria-label="Fila de pedidos">
@@ -174,6 +180,8 @@ export default function StaffPanel({ token }: Props) {
           </li>
         ))}
       </ul>
+
+      {vendor && <TopDishesCard key={vendor.id} token={token} vendorId={vendor.id} />}
     </section>
   )
 }

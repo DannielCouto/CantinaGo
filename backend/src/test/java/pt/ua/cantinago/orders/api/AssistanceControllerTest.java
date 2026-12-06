@@ -115,11 +115,43 @@ class AssistanceControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"COURIER", "CUSTOMER", "STAFF", "MANAGER", "TECHNICIAN", "ADMIN"})
     void nobodyElseAssists(String role) throws Exception {
-        mvc.perform(get("/api/assistance/orders").with(as("6", role))).andExpect(status().isForbidden());
+        if (!role.equals("MANAGER")) { // SCRUM-50: the manager sees the list, to reassign orders
+            mvc.perform(get("/api/assistance/orders").with(as("6", role))).andExpect(status().isForbidden());
+        }
         for (String action : List.of("confirm", "cancel")) {
             mvc.perform(post("/api/assistance/orders/101/" + action).with(as("6", role))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
                     .andExpect(status().isForbidden());
         }
+    }
+
+    /** SCRUM-50: only the manager takes an order back from a courier. */
+    @Test
+    void managerReleasesAnOrder() throws Exception {
+        Order ready = OrderFixtures.order(OrderStatus.READY);
+        ReflectionTestUtils.setField(ready, "id", 101L);
+        when(assistance.release(101L)).thenReturn(ready);
+
+        mvc.perform(post("/api/assistance/orders/101/release").with(as("3", "MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.courierName").value(""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPERATOR", "COURIER", "CUSTOMER"})
+    void othersDoNotReleaseOrders(String role) throws Exception {
+        mvc.perform(post("/api/assistance/orders/101/release").with(as("4", role)))
+                .andExpect(status().isForbidden());
+        verify(assistance, never()).release(anyLong());
+    }
+
+    @Test
+    void managerSeesTheOrdersInCouriersHands() throws Exception {
+        when(assistance.inProgress()).thenReturn(List.of(order));
+
+        mvc.perform(get("/api/assistance/orders").with(as("3", "MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(101));
     }
 }

@@ -31,6 +31,9 @@ public class ScenarioReset {
     @After(order = 0)
     public void restore() {
         jdbc.update("UPDATE products SET sold_out = FALSE");
+        jdbc.update("DELETE FROM vendor_order_hours");
+        jdbc.update("INSERT INTO vendor_order_hours (vendor_id, opens_at, closes_at)"
+                + " SELECT vendor_id, opens_at, closes_at FROM vendor_hours");
         jdbc.update("DELETE FROM tickets");
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM problem_reports");

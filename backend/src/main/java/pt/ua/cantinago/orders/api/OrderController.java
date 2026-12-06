@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.orders.ArrivalService;
 import pt.ua.cantinago.orders.OrderService;
 import pt.ua.cantinago.orders.OrderService.LineRequest;
 import pt.ua.cantinago.orders.OrderService.LocationRequest;
@@ -33,9 +35,11 @@ public class OrderController {
 
     private final OrderService orders;
     private final ProblemService problems;
+    private final ArrivalService arrival;
 
-    public OrderController(OrderService orders, ProblemService problems) {
+    public OrderController(OrderService orders, ProblemService problems, ArrivalService arrival) {
         this.orders = orders;
+        this.arrival = arrival;
         this.problems = problems;
     }
 
@@ -47,6 +51,8 @@ public class OrderController {
     public record PayRequest(@NotNull PaymentMethod method) {}
 
     public record RatingRequest(int stars, @Size(max = 300) String comment) {}
+
+    public record TipRequest(@NotNull BigDecimal amount) {}
 
     public record BuildingDto(Long id, String name, double latitude, double longitude, List<String> rooms) {
 
@@ -84,11 +90,19 @@ public class OrderController {
         return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
     }
 
+    /** SCRUM-58: tip the courier once, from 0.50 to 10.00 EUR, on a delivered order. */
+    @PostMapping("/api/orders/{id}/tip")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto tip(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody TipRequest req) {
+        Order o = orders.tip(userId(jwt), id, req.amount());
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
+    }
+
     @GetMapping("/api/orders/{id}")
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto one(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         Order o = orders.mine(userId(jwt), id);
-        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()), arrival.isArriving(o));
     }
 
     @GetMapping("/api/orders")
@@ -96,7 +110,7 @@ public class OrderController {
     public List<OrderDto> mine(@AuthenticationPrincipal Jwt jwt) {
         List<Order> mine = orders.myOrders(userId(jwt));
         Map<Long, ProblemReport> reported = problems.ofOrders(mine.stream().map(Order::getId).toList());
-        return mine.stream().map(o -> OrderDto.from(o, reported.get(o.getId()))).toList();
+        return mine.stream().map(o -> OrderDto.from(o, reported.get(o.getId()), arrival.isArriving(o))).toList();
     }
 
     @GetMapping("/api/buildings")

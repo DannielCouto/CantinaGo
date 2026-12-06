@@ -33,6 +33,7 @@ import pt.ua.cantinago.orders.OrderService.LocationRequest;
 import pt.ua.cantinago.orders.domain.Building;
 import pt.ua.cantinago.orders.domain.BuildingRepository;
 import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
 import pt.ua.cantinago.payments.PaymentDeclinedException;
@@ -154,6 +155,17 @@ class OrderServiceTest {
                 .isInstanceOf(OrderRejectedException.class);
     }
 
+    /** US2.3, BR16: the staff stopped taking orders for after 13:30; the canteen still serves. */
+    @Test
+    void br16OutsideTheOrderingHoursIsRefused() {
+        crasto.setOrderWindows(List.of(new ServiceWindow(LocalTime.of(11, 30), LocalTime.of(13, 30))));
+
+        assertThatThrownBy(() -> service.place(INES, 2L, List.of(new LineRequest(20L, 1)), room(),
+                        Instant.parse("2026-11-24T13:31:00Z")))
+                .isInstanceOf(OrderRejectedException.class)
+                .hasMessageContaining("does not take orders");
+    }
+
     /** US2.1: a sold-out product cannot go in the order. */
     @Test
     void soldOutProductIsRefused() {
@@ -203,6 +215,54 @@ class OrderServiceTest {
         service.pay(INES, 101L, PaymentMethod.MBWAY);
 
         assertThatThrownBy(() -> service.pay(INES, 101L, PaymentMethod.MBWAY)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** SCRUM-58: the tip is charged on its own and then counts for the courier (BR14). */
+    @Test
+    void tippingChargesTheTip() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        service.tip(INES, 101L, new BigDecimal("1.00"));
+
+        verify(payments).chargeTip(101L, new BigDecimal("1.00"));
+        assertThat(o.getTip()).isEqualByComparingTo("1.00");
+        assertThat(o.courierEarning()).isEqualByComparingTo("2.50");
+    }
+
+    @Test
+    void aDeclinedTipIsNotKept() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+        when(payments.chargeTip(anyLong(), any())).thenThrow(new PaymentDeclinedException("declined"));
+
+        assertThatThrownBy(() -> service.tip(INES, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(PaymentDeclinedException.class);
+        assertThat(o.getTip()).isZero();
+    }
+
+    /** A tip the order refuses (wrong amount, twice, not delivered) is never charged. */
+    @Test
+    void aRefusedTipIsNotCharged() {
+        Order o = OrderFixtures.order(OrderStatus.PICKED_UP);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        assertThatThrownBy(() -> service.tip(INES, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(IllegalStateException.class);
+        verify(payments, never()).chargeTip(anyLong(), any());
+    }
+
+    @Test
+    void onlyTheCustomerTipsTheirOrder() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        assertThatThrownBy(() -> service.tip(8L, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(OrderNotFoundException.class);
+        verify(payments, never()).chargeTip(anyLong(), any());
     }
 
     @Test

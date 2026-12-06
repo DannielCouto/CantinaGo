@@ -139,4 +139,30 @@ class CatalogServiceTest {
         assertThatThrownBy(() -> at("2026-11-24T12:00:00Z").setSoldOut(FERNANDA, 2L, 30L, true))
                 .isInstanceOf(ProductNotFoundException.class);
     }
+
+    /** US2.3: the staff of the point of sale set its ordering hours. */
+    @Test
+    void staffSetTheOrderingHours() {
+        Vendor v = at("2026-11-24T10:00:00Z").setOrderWindows(FERNANDA, 2L,
+                List.of(new ServiceWindow(LocalTime.of(12, 0), LocalTime.of(13, 30))));
+
+        assertThat(v.getOrderWindows()).containsExactly(new ServiceWindow(LocalTime.of(12, 0), LocalTime.of(13, 30)));
+    }
+
+    @Test
+    void onlyItsStaffSetTheOrderingHours() {
+        assertThatThrownBy(() -> at("2026-11-24T10:00:00Z").setOrderWindows(8L, 2L, List.of()))
+                .isInstanceOf(NotStaffOfVendorException.class);
+        assertThat(crasto.getOrderWindows()).hasSize(1);
+    }
+
+    /** US2.3: past the ordering hours of the day there is no menu left to order from. */
+    @Test
+    void noMenuOnceTheOrderingHoursAreOver() {
+        when(products.findByVendorIdOrderByName(2L)).thenReturn(List.of(peixe));
+        crasto.setOrderWindows(List.of(new ServiceWindow(LocalTime.of(11, 30), LocalTime.of(12, 0))));
+
+        assertThat(at("2026-11-24T12:01:00Z").menu(2L, TUESDAY)).isEmpty();
+        assertThat(at("2026-11-24T12:00:00Z").menu(2L, TUESDAY)).containsExactly(peixe);
+    }
 }
