@@ -2,6 +2,7 @@ import { useState } from 'react'
 import CourierPanel from './CourierPanel'
 import DeliveriesPanel from './DeliveriesPanel'
 import EarningsPanel from './EarningsPanel'
+import FreeTimePanel from './FreeTimePanel'
 import Tabs from './Tabs'
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
 
 /** Everything a courier works with, one thing at a time. */
 export default function CourierSpace({ token }: Props) {
-  const [tab, setTab] = useState<'deliveries' | 'ebike' | 'earnings'>('deliveries')
+  const [tab, setTab] = useState<'deliveries' | 'ebike' | 'earnings' | 'freeTime'>('deliveries')
   const [carrying, setCarrying] = useState(0)
 
   return (
@@ -27,6 +28,7 @@ export default function CourierSpace({ token }: Props) {
         },
         { id: 'ebike', label: 'E-bike', content: <CourierPanel token={token} /> },
         { id: 'earnings', label: 'Ganhos', content: <EarningsPanel token={token} /> },
+        { id: 'freeTime', label: 'Tempos livres', content: <FreeTimePanel token={token} /> },
       ]}
     />
   )

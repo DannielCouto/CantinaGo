@@ -27,6 +27,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByCourierIdAndStatusOrderByDeliveredAtDesc(long courierId, OrderStatus status);
 
+    /** US9.3: deliveries in [from, until) that no payout covered yet, locked so that none is paid twice. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.status = pt.ua.cantinago.orders.domain.OrderStatus.DELIVERED"
+            + " and o.payoutId is null and o.deliveredAt >= :from and o.deliveredAt < :until order by o.id")
+    List<Order> findUnpaidDelivered(java.time.Instant from, java.time.Instant until);
+
+    /** SCRUM-49: the courier's last delivery tells where the bike was then. */
+    Optional<Order> findFirstByCourierIdAndStatusOrderByDeliveredAtDesc(long courierId, OrderStatus status);
+
     /** US4.1: by pickup time; same time, by creation. */
     List<Order> findByVendorIdAndStatusInOrderByDeliverAtAscCreatedAtAsc(long vendorId, List<OrderStatus> statuses);
 

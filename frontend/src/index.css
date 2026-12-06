@@ -1041,3 +1041,29 @@ button.small {
 .tip-form input[type='number'] {
   width: 7rem;
 }
+
+/* US5.3: couriers expected per hour */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.coverage td,
+.coverage th {
+  text-align: center;
+  padding: 0.25rem 0.4rem;
+}
+
+.coverage td.short {
+  background: #fde2e1;
+  color: #8a1c14;
+  font-weight: 600;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

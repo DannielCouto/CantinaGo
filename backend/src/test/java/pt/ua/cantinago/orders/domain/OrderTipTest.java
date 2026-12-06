@@ -50,6 +50,16 @@ class OrderTipTest {
         assertThat(o.getTip()).isZero();
     }
 
+    /** US9.3: once the delivery is in a payout, a tip would never reach the courier. */
+    @Test
+    void notAfterTheCourierWasPaid() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        o.markPaid(5L);
+
+        assertThatThrownBy(() -> o.tip(new BigDecimal("1.00"))).isInstanceOf(IllegalStateException.class);
+        assertThat(o.getTip()).isZero();
+    }
+
     /** BR14: the whole tip goes to the courier, on top of the fee; it is part of what the customer paid. */
     @Test
     void theCourierEarnsTheWholeTip() {

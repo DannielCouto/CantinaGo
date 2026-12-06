@@ -54,6 +54,13 @@ public class Proposal {
         return status == ProposalStatus.EXPIRED;
     }
 
+    /** SCRUM-44: the courier switched off; the order is free again, also for them later (unlike a refusal). */
+    public void withdraw() {
+        if (status == ProposalStatus.ACTIVE) {
+            status = ProposalStatus.EXPIRED;
+        }
+    }
+
     public void accept() {
         status = ProposalStatus.ACCEPTED;
     }

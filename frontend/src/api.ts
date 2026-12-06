@@ -605,6 +605,21 @@ export async function requestOffer(token: string): Promise<Offer | null> {
   return (await request<Offer | undefined>('/api/deliveries/offer', { method: 'POST', token })) ?? null
 }
 
+/** SCRUM-44: whether the courier gets order offers; {@code changedAt} is null when never switched. */
+export interface Availability {
+  available: boolean
+  changedAt: string | null
+}
+
+export function fetchAvailability(token: string): Promise<Availability> {
+  return request<Availability>('/api/couriers/me/availability', { token })
+}
+
+/** SCRUM-44: switching off also withdraws the order currently proposed to the courier. */
+export function setAvailability(token: string, available: boolean): Promise<Availability> {
+  return request<Availability>('/api/couriers/me/availability', { method: 'PUT', token, body: { available } })
+}
+
 /** US4.2: how many ready orders the courier can ask for. */
 export async function fetchWaiting(token: string): Promise<number> {
   return (await request<{ count: number }>('/api/deliveries/waiting', { token })).count
@@ -651,6 +666,82 @@ export function confirmAssisted(token: string, orderId: number, reason: string):
 /** Cancelled, with the customer refunded. */
 export function cancelAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
   return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
+}
+
+export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+/** US5.2: a stretch of weekly free time, times as `HH:mm`. */
+export interface FreeTimeSlot {
+  day: Weekday
+  start: string
+  end: string
+}
+
+export function fetchFreeTime(token: string): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { token })
+}
+
+export function saveFreeTime(token: string, slots: FreeTimeSlot[]): Promise<FreeTimeSlot[]> {
+  return request<FreeTimeSlot[]>('/api/couriers/me/free-time', { method: 'PUT', token, body: { slots } })
+}
+
+/** US5.3: couriers expected per weekday and hour, from their free time. */
+export interface CourierCoverage {
+  minimum: number
+  hours: number[]
+  days: { day: Weekday; counts: number[] }[]
+}
+
+export function fetchCourierCoverage(token: string): Promise<CourierCoverage> {
+  return request<CourierCoverage>('/api/kpis/couriers-per-hour', { token })
+}
+
+export type PayoutPeriod = 'WEEK' | 'MONTH'
+
+/** US9.3: one courier's payout in a run, as the manager sees it. */
+export interface CourierPayout {
+  courierId: number
+  courierName: string
+  deliveries: number
+  fees: number
+  tips: number
+  total: number
+}
+
+export interface PayoutRun {
+  id: number
+  period: PayoutPeriod
+  start: string
+  end: string
+  generatedAt: string
+  generatedBy: string
+  total: number
+  payouts: CourierPayout[]
+}
+
+/** US9.3: a payout as the courier sees it. */
+export interface MyPayout {
+  id: number
+  period: PayoutPeriod
+  start: string
+  end: string
+  generatedAt: string
+  deliveries: number
+  fees: number
+  tips: number
+  total: number
+}
+
+export function fetchPayoutRuns(token: string): Promise<PayoutRun[]> {
+  return request<PayoutRun[]>('/api/payouts', { token })
+}
+
+export function generatePayouts(token: string, period: PayoutPeriod, start: string): Promise<PayoutRun> {
+  return request<PayoutRun>('/api/payouts', { method: 'POST', token, body: { period, start } })
+}
+
+export function fetchMyPayouts(token: string): Promise<MyPayout[]> {
+  return request<MyPayout[]>('/api/payouts/me', { token })
 }
 
 export function fetchEarnings(token: string): Promise<Earnings> {

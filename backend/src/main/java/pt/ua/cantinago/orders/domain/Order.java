@@ -64,6 +64,9 @@ public class Order {
     private Instant pickedUpAt;
     private Instant deliveredAt;
 
+    /** US9.3: the payout that paid this delivery; null until paid. */
+    private Long payoutId;
+
     /** SCRUM-62: null unless the courier reported a problem. */
     @Embedded
     private Incident incident;
@@ -229,6 +232,22 @@ public class Order {
         if (tip.signum() > 0) {
             throw new IllegalStateException("Order " + id + " was already tipped");
         }
+        if (payoutId != null) {
+            throw new IllegalStateException("Order " + id + " was already paid to the courier");
+        }
+    }
+
+    /** US9.3: a delivery is paid once. */
+    public void markPaid(long payout) {
+        require(OrderStatus.DELIVERED);
+        if (payoutId != null) {
+            throw new IllegalStateException("Order " + id + " was already paid by payout " + payoutId);
+        }
+        payoutId = payout;
+    }
+
+    public Long getPayoutId() {
+        return payoutId;
     }
 
     /** BR14: the courier earns the whole fee and tip of a delivered order; nothing otherwise. */

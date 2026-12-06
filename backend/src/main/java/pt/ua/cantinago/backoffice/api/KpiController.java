@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.backoffice.CourierCoverage;
+import pt.ua.cantinago.backoffice.CourierCoverageService;
 import pt.ua.cantinago.backoffice.KpiService;
 import pt.ua.cantinago.backoffice.Kpis;
 
@@ -16,9 +18,18 @@ import pt.ua.cantinago.backoffice.Kpis;
 public class KpiController {
 
     private final KpiService kpis;
+    private final CourierCoverageService coverage;
 
-    public KpiController(KpiService kpis) {
+    public KpiController(KpiService kpis, CourierCoverageService coverage) {
         this.kpis = kpis;
+        this.coverage = coverage;
+    }
+
+    /** US5.3: couriers expected per weekday and hour, from their free time; hours below the minimum are short. */
+    @GetMapping("/couriers-per-hour")
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
+    public CourierCoverage couriersPerHour() {
+        return coverage.current();
     }
 
     @GetMapping

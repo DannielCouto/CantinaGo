@@ -27,11 +27,13 @@ const offer = {
 
 beforeEach(() => {
   const routes: Record<string, () => Response> = {
+    'GET /api/couriers/me/availability': () => Response.json({ available: true, changedAt: '2026-11-24T11:00:00Z' }),
     'GET /api/deliveries': () => Response.json([carried]),
     'GET /api/deliveries/waiting': () => Response.json({ count: 0 }),
     'POST /api/deliveries/offer': () => Response.json(offer),
     'GET /api/earnings': () => Response.json({ deliveries: [], today: 4, thisMonth: 5.5, total: 7 }),
     'GET /api/stations': () => Response.json([]),
+    'GET /api/couriers/me/free-time': () => Response.json([]),
     'GET /api/reservations/active': () => new Response(null, { status: 204 }),
     'GET /api/rentals/active': () => new Response(null, { status: 204 }),
   }
@@ -74,11 +76,20 @@ describe('Courier space (SCRUM-576)', () => {
     const user = userEvent.setup()
     render(<CourierSpace token="t" />)
 
-    await user.click(screen.getByRole('button', { name: 'Procurar pedido' }))
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
     await screen.findByRole('region', { name: 'Proposta' })
     await user.click(screen.getByRole('tab', { name: 'E-bike' }))
     await user.click(screen.getByRole('tab', { name: /Entregas/ }))
 
     expect(screen.getByRole('region', { name: 'Proposta' })).toHaveTextContent('Bar da Biblioteca')
+  })
+
+  it('has a tab for the free time of the week (US5.2)', async () => {
+    const user = userEvent.setup()
+    render(<CourierSpace token="t" />)
+
+    await user.click(screen.getByRole('tab', { name: 'Tempos livres' }))
+
+    expect(screen.getByRole('region', { name: 'Tempos livres' })).toBeInTheDocument()
   })
 })
