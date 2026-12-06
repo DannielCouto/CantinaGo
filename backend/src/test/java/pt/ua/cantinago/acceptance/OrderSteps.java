@@ -97,6 +97,16 @@ public class OrderSteps {
         place(Map.of("address", "Morada de teste", "latitude", p[0], "longitude", p[1]), lunch());
     }
 
+    /** SCRUM-53: an address north or south of a building, to test a service area centred elsewhere. */
+    @Quando("indica uma morada a {word} km a {word} do {string}")
+    public void addressFrom(String value, String direction, String building) {
+        double km = Double.parseDouble(value) * ("sul".equals(direction) ? -1 : 1);
+        Map<String, Object> b = jdbc.queryForMap("SELECT latitude, longitude FROM buildings WHERE name = ?", building);
+        double[] p = Geo.pointAtDistanceNorth(((Number) b.get("latitude")).doubleValue(),
+                ((Number) b.get("longitude")).doubleValue(), km);
+        place(Map.of("address", "Morada de teste", "latitude", p[0], "longitude", p[1]), lunch());
+    }
+
     @Quando("indica a sala {string} do {string}")
     public void room(String room, String building) {
         long b = jdbc.queryForObject("SELECT id FROM buildings WHERE name = ?", Long.class, building);

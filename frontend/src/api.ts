@@ -479,6 +479,25 @@ export type OrderLocation =
   | { buildingId: number; room: string }
   | { address: string; latitude: number; longitude: number }
 
+/** The service area within the delivery rules (BR10); the other delivery rules are not used here. */
+export interface ServiceArea {
+  serviceRadiusKm: number
+  campusLatitude: number
+  campusLongitude: number
+}
+
+export function fetchServiceArea(token: string): Promise<ServiceArea> {
+  return request<ServiceArea>('/api/rules/orders', { token })
+}
+
+/** SCRUM-53: centre and radius (0.5 to 10 km) of the service area. */
+export function saveServiceArea(
+  token: string,
+  area: { radiusKm: number; latitude: number; longitude: number },
+): Promise<ServiceArea> {
+  return request<ServiceArea>('/api/rules/orders/service-area', { method: 'PUT', token, body: area })
+}
+
 export function fetchBuildings(token: string): Promise<Building[]> {
   return request<Building[]>('/api/buildings', { token })
 }
@@ -569,6 +588,15 @@ export interface CourierOrder {
   pickupToken: string
   /** What the courier reported to the assistance (SCRUM-62). */
   incident: Incident | null
+  /** SCRUM-52: where to ride to, up to the entrance of the building. */
+  directions?: Directions | null
+}
+
+/** SCRUM-52 (US8.2): the point to ride to and, on campus, how to find the entrance. */
+export interface Directions {
+  latitude: number
+  longitude: number
+  note: string | null
 }
 
 export type IncidentKind = 'CUSTOMER_ABSENT' | 'ACCIDENT' | 'OTHER'

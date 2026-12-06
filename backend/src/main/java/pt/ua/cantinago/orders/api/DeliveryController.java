@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.AssistanceService;
+import pt.ua.cantinago.orders.DirectionsService;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
 import pt.ua.cantinago.orders.domain.CourierAvailability;
@@ -35,11 +36,14 @@ import pt.ua.cantinago.orders.domain.Order;
 public class DeliveryController {
 
     private final DispatchService dispatch;
+    private final DirectionsService directions;
     private final AssistanceService assistance;
     private final AccountService accounts;
 
-    public DeliveryController(DispatchService dispatch, AssistanceService assistance, AccountService accounts) {
+    public DeliveryController(DispatchService dispatch, AssistanceService assistance, AccountService accounts,
+            DirectionsService directions) {
         this.dispatch = dispatch;
+        this.directions = directions;
         this.assistance = assistance;
         this.accounts = accounts;
     }
@@ -129,7 +133,7 @@ public class DeliveryController {
 
     private CourierOrderDto toDto(Order o) {
         String customer = accounts.findById(o.getCustomerId()).map(UserAccount::getName).orElse("");
-        return CourierOrderDto.from(o, customer);
+        return CourierOrderDto.from(o, customer, directions.to(o));
     }
 
     private static long courierId(Jwt jwt) {

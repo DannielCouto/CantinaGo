@@ -66,6 +66,18 @@ public class RulesController {
         return orderRules.update(req.toRules());
     }
 
+    /** SCRUM-53: the service area drawn on the map, from 500 m to 10 km, to the 100 m. */
+    public record ServiceAreaRequest(
+            @NotNull @DecimalMin("0.5") @DecimalMax("10.0") @Digits(integer = 2, fraction = 1) BigDecimal radiusKm,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
+
+    @PutMapping("/orders/service-area")
+    @PreAuthorize("hasRole('MANAGER')")
+    public OrderRules setServiceArea(@Valid @RequestBody ServiceAreaRequest req) {
+        return orderRules.setServiceArea(req.radiusKm(), req.latitude(), req.longitude());
+    }
+
     public record RulesRequest(
             @Min(1) int maxRentalMinutes,
             @Min(0) @Max(100) int minBattery,

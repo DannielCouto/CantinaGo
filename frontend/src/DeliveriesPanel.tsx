@@ -15,6 +15,7 @@ import {
   type Offer,
 } from './api'
 import IncidentForm from './IncidentForm'
+import DirectionsLinks from './DirectionsLinks'
 import PickupQr from './PickupQr'
 import { dayHourMinute, euros } from './time'
 
@@ -278,6 +279,11 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
             {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
           </p>
           {o.status === 'ASSIGNED' && <PickupQr orderId={o.id} token={o.pickupToken} />}
+          {o.status === 'PICKED_UP' && (
+            <DirectionsLinks
+              directions={o.directions ?? { latitude: o.latitude, longitude: o.longitude, note: null }}
+            />
+          )}
           {o.status === 'PICKED_UP' && (
             <form
               className="close-form"
