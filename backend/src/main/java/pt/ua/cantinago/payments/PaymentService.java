@@ -95,6 +95,17 @@ public class PaymentService {
         return charges.save(Charge.ofOrder(ChargeType.ORDER, amount, orderId, clock.instant(), result));
     }
 
+    /** SCRUM-58: a tip is charged on its own, after the delivery. A declined tip throws. */
+    @Transactional
+    public Charge chargeTip(long orderId, BigDecimal amount) {
+        GatewayResult result = gateway.charge("order-" + orderId + "-tip", amount);
+        if (!result.accepted()) {
+            throw new PaymentDeclinedException(result.reason());
+        }
+        refundIfRolledBack(result.gatewayRef(), amount);
+        return charges.save(Charge.ofOrder(ChargeType.TIP, amount, orderId, clock.instant(), result));
+    }
+
     /** US3.4: refunds the payment of a cancelled order. Idempotent. */
     @Transactional
     public Optional<Charge> refundOrder(long orderId) {

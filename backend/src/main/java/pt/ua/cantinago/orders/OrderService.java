@@ -1,6 +1,7 @@
 package pt.ua.cantinago.orders;
 
 import java.security.SecureRandom;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -70,6 +71,9 @@ public class OrderService {
         if (!vendor.hours().isOpenAt(at)) {
             throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
         }
+        if (!vendor.orderHours().isOpenAt(at)) {
+            throw new OrderRejectedException(vendor.getName() + " does not take orders for the requested time");
+        }
         DeliveryLocation location = locate(where, r);
         List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l, at.toLocalDate())).toList();
         return orders.save(new Order(customerId, vendorId, vendor.getName(), orderLines, location, deliverAt,
@@ -138,6 +142,21 @@ public class OrderService {
                 .filter(x -> x.getCustomerId() == customerId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
         o.rate(stars, comment == null ? "" : comment.strip(), clock.instant());
+        return o;
+    }
+
+    /**
+     * SCRUM-58: the customer tips the courier of their delivered order. The tip is checked before
+     * the charge, so a refused tip is never charged; a declined charge leaves no tip (402).
+     */
+    @Transactional
+    public Order tip(long customerId, long orderId, BigDecimal amount) {
+        Order o = orders.findByIdForUpdate(orderId)
+                .filter(x -> x.getCustomerId() == customerId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        o.checkTip(amount);
+        payments.chargeTip(o.getId(), amount);
+        o.tip(amount);
         return o;
     }
 

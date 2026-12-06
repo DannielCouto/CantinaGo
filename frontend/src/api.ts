@@ -289,6 +289,18 @@ export interface Vendor {
   openNow: boolean
   /** Weekdays (BR16). */
   windows: ServiceWindow[]
+  /** SCRUM-33: delivery times it takes orders for, within `windows`; empty: no orders. */
+  orderWindows?: ServiceWindow[]
+}
+
+/** The windows a point of sale takes orders for (its whole service when unknown). */
+export function orderWindowsOf(vendor: Vendor): ServiceWindow[] {
+  return vendor.orderWindows ?? vendor.windows
+}
+
+/** SCRUM-33: replaces the ordering hours ("12:00"); none stops taking orders. */
+export function setOrderHours(token: string, vendorId: number, windows: ServiceWindow[]): Promise<Vendor> {
+  return request<Vendor>(path`/api/vendors/${vendorId}/order-hours`, { method: 'PUT', token, body: { windows } })
 }
 
 export interface Product {
@@ -369,6 +381,11 @@ export interface Rating {
 /** SCRUM-60: 1 to 5 stars, once, on a delivered order. */
 export function rateOrder(token: string, orderId: number, stars: number, comment: string): Promise<Order> {
   return request<Order>(path`/api/orders/${orderId}/rating`, { method: 'POST', token, body: { stars, comment } })
+}
+
+/** SCRUM-58: tip the courier once, from 0.50 to 10.00 EUR, on a delivered order. */
+export function tipOrder(token: string, orderId: number, amount: number): Promise<Order> {
+  return request<Order>(path`/api/orders/${orderId}/tip`, { method: 'POST', token, body: { amount } })
 }
 
 export type ProblemStatus = 'PENDING' | 'APPROVED' | 'REJECTED'

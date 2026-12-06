@@ -4,6 +4,7 @@ import {
   fetchMyOrders,
   cancelOrder,
   payOrder,
+  orderWindowsOf,
   placeOrder,
   type Building,
   type Order,
@@ -14,6 +15,7 @@ import {
   type Vendor,
 } from './api'
 import RatingForm from './RatingForm'
+import TipForm from './TipForm'
 import ProblemForm from './ProblemForm'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
@@ -88,7 +90,7 @@ export default function CustomerPanel({ token }: Props) {
   }, [token])
 
   function add(p: Product, v: Vendor) {
-    if (cart.length === 0 || vendor?.id !== v.id) setDeliverAt(suggestDelivery(v.windows, day, new Date()))
+    if (cart.length === 0 || vendor?.id !== v.id) setDeliverAt(suggestDelivery(orderWindowsOf(v), day, new Date()))
     if (vendor && vendor.id !== v.id) {
       setCart([{ product: p, quantity: 1 }])
     } else {
@@ -104,7 +106,7 @@ export default function CustomerPanel({ token }: Props) {
 
   function changeDay(next: string) {
     setDay(next)
-    if (vendor) setDeliverAt(suggestDelivery(vendor.windows, next, new Date()))
+    if (vendor) setDeliverAt(suggestDelivery(orderWindowsOf(vendor), next, new Date()))
   }
 
   function changeQuantity(id: number, delta: number) {
@@ -330,6 +332,16 @@ export default function CustomerPanel({ token }: Props) {
               onRated={(rated) => setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, rating: rated.rating } : x)))}
             />
           )}
+          {o.status === 'DELIVERED' && o.tip === 0 && (
+            <TipForm
+              token={token}
+              orderId={o.id}
+              onTipped={(tipped) =>
+                setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, tip: tipped.tip, total: tipped.total } : x)))
+              }
+            />
+          )}
+          {o.tip > 0 && <p className="ok">Deste {euros(o.tip)} de gorjeta ao estafeta. Obrigado!</p>}
           {o.rating && (
             <p className="muted">
               A tua avaliação: {o.rating.stars} de 5 estrelas <span aria-hidden="true">{'★'.repeat(o.rating.stars)}</span>

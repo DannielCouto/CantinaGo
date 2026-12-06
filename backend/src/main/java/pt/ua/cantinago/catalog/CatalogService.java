@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.catalog.domain.Product;
 import pt.ua.cantinago.catalog.domain.ProductRepository;
+import pt.ua.cantinago.catalog.domain.ServiceWindow;
 import pt.ua.cantinago.catalog.domain.Vendor;
 import pt.ua.cantinago.catalog.domain.VendorRepository;
 
@@ -54,7 +55,7 @@ public class CatalogService {
         Vendor vendor = vendor(vendorId);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), LISBON);
         LocalDate day = date == null ? now.toLocalDate() : date;
-        if (!vendor.hours().stillServesOn(day, now)) {
+        if (!vendor.orderHours().stillServesOn(day, now)) {
             return List.of();
         }
         return products.findByVendorIdOrderByName(vendorId).stream().filter(p -> p.isServedOn(day)).toList();
@@ -63,6 +64,17 @@ public class CatalogService {
     @Transactional(readOnly = true)
     public Product product(long id) {
         return products.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
+    /** US2.3: only staff of the point of sale set when it takes orders. */
+    @Transactional
+    public Vendor setOrderWindows(long staffId, long vendorId, List<ServiceWindow> windows) {
+        Vendor vendor = vendor(vendorId);
+        if (!vendor.hasStaff(staffId)) {
+            throw new NotStaffOfVendorException(vendorId);
+        }
+        vendor.setOrderWindows(windows);
+        return vendor;
     }
 
     /** US2.2: only staff of the point of sale marks its products sold out (or back). */

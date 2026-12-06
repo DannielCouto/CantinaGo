@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { describeHours, fetchMenu, fetchVendors, type Product, type Vendor } from './api'
+import { describeHours, fetchMenu, fetchVendors, orderWindowsOf, type Product, type Vendor } from './api'
 import { euros, nextWorkingDay } from './time'
 
 interface Props {
@@ -81,6 +81,10 @@ export default function MenuBrowser({ actions, onDateChange }: Props = {}) {
         <p className="muted">
           <strong className={vendor.openNow ? 'ok' : 'late'}>{vendor.openNow ? 'Aberto agora' : 'Fechado agora'}</strong> ·
           dias úteis, {describeHours(vendor.windows)}
+          {orderWindowsOf(vendor).length === 0
+            ? ' · não aceita encomendas'
+            : describeHours(orderWindowsOf(vendor)) !== describeHours(vendor.windows) &&
+              ` · encomendas para as ${describeHours(orderWindowsOf(vendor))}`}
         </p>
       )}
       {error && (

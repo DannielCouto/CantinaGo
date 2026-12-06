@@ -162,6 +162,28 @@ class PaymentServiceTest {
         assertThat(payments.refundOrder(101L)).isEmpty();
     }
 
+    /** SCRUM-58: a tip is its own charge on the order. */
+    @Test
+    void aTipIsChargedOnItsOwn() {
+        when(charges.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(gateway.charge("order-101-tip", new BigDecimal("1.00"))).thenReturn(GatewayResult.accepted("sbx_t"));
+
+        Charge c = payments.chargeTip(101L, new BigDecimal("1.00"));
+
+        assertThat(c.getType()).isEqualTo(ChargeType.TIP);
+        assertThat(c.getAmount()).isEqualByComparingTo("1.00");
+        assertThat(c.getOrderId()).isEqualTo(101L);
+    }
+
+    @Test
+    void aDeclinedTipThrowsAndIsNotSaved() {
+        when(gateway.charge(any(), any())).thenReturn(GatewayResult.declined("no funds"));
+
+        assertThatThrownBy(() -> payments.chargeTip(101L, new BigDecimal("1.00")))
+                .isInstanceOf(PaymentDeclinedException.class);
+        verify(charges, never()).save(any());
+    }
+
     /** SCRUM-61: part of an order is refunded once, on the order's own payment. */
     @Test
     void partOfAnOrderIsRefunded() {
