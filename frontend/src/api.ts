@@ -460,6 +460,25 @@ export type OrderLocation =
   | { buildingId: number; room: string }
   | { address: string; latitude: number; longitude: number }
 
+/** The service area within the delivery rules (BR10); the other delivery rules are not used here. */
+export interface ServiceArea {
+  serviceRadiusKm: number
+  campusLatitude: number
+  campusLongitude: number
+}
+
+export function fetchServiceArea(token: string): Promise<ServiceArea> {
+  return request<ServiceArea>('/api/rules/orders', { token })
+}
+
+/** SCRUM-53: centre and radius (0.5 to 10 km) of the service area. */
+export function saveServiceArea(
+  token: string,
+  area: { radiusKm: number; latitude: number; longitude: number },
+): Promise<ServiceArea> {
+  return request<ServiceArea>('/api/rules/orders/service-area', { method: 'PUT', token, body: area })
+}
+
 export function fetchBuildings(token: string): Promise<Building[]> {
   return request<Building[]>('/api/buildings', { token })
 }

@@ -48,6 +48,13 @@ public record OrderRules(
         require(minCouriersPerHour >= 0, "minCouriersPerHour must not be negative");
     }
 
+    /** SCRUM-53: the same rules with the service area (BR10) moved to another centre and radius. */
+    public OrderRules withServiceArea(BigDecimal radiusKm, double latitude, double longitude) {
+        return new OrderRules(radiusKm, latitude, longitude, campusFee, addressFee, minLeadMinutes,
+                maxOrdersNormalBike, maxOrdersCargoBike, acceptSeconds, kmPerBatteryPercent, rangeMarginPercent,
+                minCouriersPerHour);
+    }
+
     /** The initial values of Product Specs 3.2; the campus centre is the Reitoria. */
     public static OrderRules defaults() {
         return new OrderRules(new BigDecimal("2.0"), 40.63128, -8.65744, new BigDecimal("1.50"),
