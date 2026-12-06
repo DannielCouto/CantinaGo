@@ -535,6 +535,15 @@ export interface CourierOrder {
   pickupToken: string
   /** What the courier reported to the assistance (SCRUM-62). */
   incident: Incident | null
+  /** SCRUM-52: where to ride to, up to the entrance of the building. */
+  directions?: Directions | null
+}
+
+/** SCRUM-52 (US8.2): the point to ride to and, on campus, how to find the entrance. */
+export interface Directions {
+  latitude: number
+  longitude: number
+  note: string | null
 }
 
 export type IncidentKind = 'CUSTOMER_ABSENT' | 'ACCIDENT' | 'OTHER'

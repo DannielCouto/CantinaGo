@@ -394,6 +394,43 @@ public class DispatchSteps {
         assertThat(e.get("averageRating")).isNotNull();
     }
 
+    @Dado("que o estafeta {string} recolheu o pedido {string} para uma morada")
+    public void pickedUpAddress(String courier, String name) {
+        long id = insertAt("Cantina do Crasto", 40.6400, -8.6500, clock.instant());
+        jdbc.update("UPDATE orders SET status = 'PICKED_UP', courier_id = ? WHERE id = ?", userId(courier), id);
+        orders.put(name, id);
+    }
+
+    @Entao("a entrega do pedido {string} leva à entrada do {string}: {string}")
+    public void leadsToEntrance(String name, String building, String note) {
+        Map<String, Object> b = jdbc.queryForMap(
+                "SELECT latitude, longitude, entrance_latitude, entrance_longitude FROM buildings WHERE name = ?", building);
+        Map<String, Object> directions = directionsOf(name);
+        assertThat(directions).containsEntry("note", note);
+        assertThat(((Number) directions.get("latitude")).doubleValue())
+                .isEqualTo(((Number) b.get("entrance_latitude")).doubleValue())
+                .isNotEqualTo(((Number) b.get("latitude")).doubleValue());
+        assertThat(((Number) directions.get("longitude")).doubleValue())
+                .isEqualTo(((Number) b.get("entrance_longitude")).doubleValue());
+    }
+
+    @Entao("a entrega do pedido {string} leva à morada, sem nota de entrada")
+    public void leadsToAddress(String name) {
+        Map<String, Object> directions = directionsOf(name);
+        assertThat(directions.get("note")).isNull();
+        assertThat(((Number) directions.get("latitude")).doubleValue()).isEqualTo(40.6400);
+        assertThat(((Number) directions.get("longitude")).doubleValue()).isEqualTo(-8.6500);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> directionsOf(String name) {
+        return deliveries.stream()
+                .filter(d -> ((Number) d.get("id")).longValue() == orders.get(name))
+                .findFirst()
+                .map(d -> (Map<String, Object>) d.get("directions"))
+                .orElseThrow(() -> new AssertionError("Order " + name + " is not in the courier's deliveries"));
+    }
+
     private BigDecimal earnings(String courier) {
         api.login(PEOPLE.get(courier));
         Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);

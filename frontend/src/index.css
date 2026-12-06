@@ -1035,3 +1035,8 @@ button.small {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* SCRUM-52 */
+.directions .actions a {
+  margin-right: 0.75rem;
+}

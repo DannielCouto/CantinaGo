@@ -129,6 +129,47 @@ describe('DeliveriesPanel (US6.1, US3.7)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Unlock an e-bike before taking orders')
   })
 
+  it('leads to the entrance of the building once the order is picked up (SCRUM-52)', async () => {
+    const directions = { latitude: 40.63311, longitude: -8.65942, note: 'Porta principal, junto ao parque de bicicletas' }
+    mockApi({ ...base, 'GET /api/deliveries': () => Response.json([{ ...assigned, status: 'PICKED_UP', directions }]) })
+
+    render(<DeliveriesPanel token="t" />)
+    const card = await screen.findByRole('region', { name: 'Entrega 101' })
+
+    expect(card).toHaveTextContent('Entrada: Porta principal, junto ao parque de bicicletas')
+    expect(within(card).getByRole('link', { name: 'Rota no OpenStreetMap' })).toHaveAttribute(
+      'href',
+      'https://www.openstreetmap.org/directions?engine=fossgis_osrm_bike&route=%3B40.63311%2C-8.65942',
+    )
+    expect(within(card).getByRole('link', { name: 'Rota no Google Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/dir/?api=1&destination=40.63311%2C-8.65942&travelmode=bicycling',
+    )
+  })
+
+  it('leads to the address itself when there is no entrance (SCRUM-52)', async () => {
+    const directions = { latitude: 40.64, longitude: -8.65, note: null }
+    mockApi({ ...base, 'GET /api/deliveries': () => Response.json([{ ...assigned, status: 'PICKED_UP', directions }]) })
+
+    render(<DeliveriesPanel token="t" />)
+    const card = await screen.findByRole('region', { name: 'Entrega 101' })
+
+    expect(card).not.toHaveTextContent('Entrada:')
+    expect(within(card).getByRole('link', { name: 'Rota no Google Maps' }).getAttribute('href')).toContain(
+      'destination=40.64%2C-8.65',
+    )
+  })
+
+  it('shows no route before the pickup (SCRUM-52)', async () => {
+    const directions = { latitude: 40.64, longitude: -8.65, note: 'Porta norte' }
+    mockApi({ ...base, 'GET /api/deliveries': () => Response.json([{ ...assigned, directions }]) })
+
+    render(<DeliveriesPanel token="t" />)
+    const card = await screen.findByRole('region', { name: 'Entrega 101' })
+
+    expect(within(card).queryByRole('link', { name: 'Rota no Google Maps' })).not.toBeInTheDocument()
+  })
+
   it.each(['ASSIGNED', 'PICKED_UP'])('shows who ordered while the order is %s (SCRUM-583)', async (status) => {
     mockApi({ ...base, 'GET /api/deliveries': () => Response.json([{ ...assigned, status }]) })
 
