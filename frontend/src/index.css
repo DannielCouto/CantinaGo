@@ -1029,3 +1029,15 @@ button.small {
 .order-hours-row input[type='time'] {
   margin-left: 0.25rem;
 }
+
+.tip-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.tip-form input[type='number'] {
+  width: 7rem;
+}

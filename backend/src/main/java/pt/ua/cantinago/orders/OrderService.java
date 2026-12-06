@@ -1,6 +1,7 @@
 package pt.ua.cantinago.orders;
 
 import java.security.SecureRandom;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -141,6 +142,21 @@ public class OrderService {
                 .filter(x -> x.getCustomerId() == customerId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
         o.rate(stars, comment == null ? "" : comment.strip(), clock.instant());
+        return o;
+    }
+
+    /**
+     * SCRUM-58: the customer tips the courier of their delivered order. The tip is checked before
+     * the charge, so a refused tip is never charged; a declined charge leaves no tip (402).
+     */
+    @Transactional
+    public Order tip(long customerId, long orderId, BigDecimal amount) {
+        Order o = orders.findByIdForUpdate(orderId)
+                .filter(x -> x.getCustomerId() == customerId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        o.checkTip(amount);
+        payments.chargeTip(o.getId(), amount);
+        o.tip(amount);
         return o;
     }
 

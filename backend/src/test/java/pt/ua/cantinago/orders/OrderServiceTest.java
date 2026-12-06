@@ -33,6 +33,7 @@ import pt.ua.cantinago.orders.OrderService.LocationRequest;
 import pt.ua.cantinago.orders.domain.Building;
 import pt.ua.cantinago.orders.domain.BuildingRepository;
 import pt.ua.cantinago.orders.domain.Order;
+import pt.ua.cantinago.orders.domain.OrderFixtures;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
 import pt.ua.cantinago.payments.PaymentDeclinedException;
@@ -214,6 +215,54 @@ class OrderServiceTest {
         service.pay(INES, 101L, PaymentMethod.MBWAY);
 
         assertThatThrownBy(() -> service.pay(INES, 101L, PaymentMethod.MBWAY)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** SCRUM-58: the tip is charged on its own and then counts for the courier (BR14). */
+    @Test
+    void tippingChargesTheTip() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        service.tip(INES, 101L, new BigDecimal("1.00"));
+
+        verify(payments).chargeTip(101L, new BigDecimal("1.00"));
+        assertThat(o.getTip()).isEqualByComparingTo("1.00");
+        assertThat(o.courierEarning()).isEqualByComparingTo("2.50");
+    }
+
+    @Test
+    void aDeclinedTipIsNotKept() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+        when(payments.chargeTip(anyLong(), any())).thenThrow(new PaymentDeclinedException("declined"));
+
+        assertThatThrownBy(() -> service.tip(INES, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(PaymentDeclinedException.class);
+        assertThat(o.getTip()).isZero();
+    }
+
+    /** A tip the order refuses (wrong amount, twice, not delivered) is never charged. */
+    @Test
+    void aRefusedTipIsNotCharged() {
+        Order o = OrderFixtures.order(OrderStatus.PICKED_UP);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        assertThatThrownBy(() -> service.tip(INES, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(IllegalStateException.class);
+        verify(payments, never()).chargeTip(anyLong(), any());
+    }
+
+    @Test
+    void onlyTheCustomerTipsTheirOrder() {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        when(orders.findByIdForUpdate(101L)).thenReturn(Optional.of(o));
+
+        assertThatThrownBy(() -> service.tip(8L, 101L, new BigDecimal("1.00")))
+                .isInstanceOf(OrderNotFoundException.class);
+        verify(payments, never()).chargeTip(anyLong(), any());
     }
 
     @Test

@@ -291,6 +291,24 @@ describe('Suggested delivery time (US3.2)', () => {
     expect(within(card).getByRole('radiogroup', { name: 'Avalia a entrega' })).toBeInTheDocument()
   })
 
+  it('offers a tip once the order is delivered, and shows it after (SCRUM-58)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem: null, rating: null, tip: 0 }]),
+      'POST /api/orders/101/tip': () => Response.json({ ...order, status: 'DELIVERED', problem: null, rating: null, tip: 1, total: 7 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    await user.click(within(card).getByRole('button', { name: /^Dar 1,00\s€ de gorjeta$/ }))
+
+    expect(await within(card).findByText(/Deste 1,00\s€ de gorjeta ao estafeta/)).toBeInTheDocument()
+    expect(within(card).getByText(/Total 7,00\s€/)).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Dar gorjeta' })).not.toBeInTheDocument()
+  })
+
   it('shows the rating given instead of the form (SCRUM-60)', async () => {
     const rating = { stars: 4, comment: 'Chegou quente', ratedAt: '2026-11-24T14:00:00Z' }
     mockApi({ ...base, 'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem: null, rating }]) })

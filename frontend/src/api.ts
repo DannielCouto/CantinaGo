@@ -383,6 +383,11 @@ export function rateOrder(token: string, orderId: number, stars: number, comment
   return request<Order>(path`/api/orders/${orderId}/rating`, { method: 'POST', token, body: { stars, comment } })
 }
 
+/** SCRUM-58: tip the courier once, from 0.50 to 10.00 EUR, on a delivered order. */
+export function tipOrder(token: string, orderId: number, amount: number): Promise<Order> {
+  return request<Order>(path`/api/orders/${orderId}/tip`, { method: 'POST', token, body: { amount } })
+}
+
 export type ProblemStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export interface ProblemSummary {

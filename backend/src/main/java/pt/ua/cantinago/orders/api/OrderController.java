@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +49,8 @@ public class OrderController {
 
     public record RatingRequest(int stars, @Size(max = 300) String comment) {}
 
+    public record TipRequest(@NotNull BigDecimal amount) {}
+
     public record BuildingDto(Long id, String name, double latitude, double longitude, List<String> rooms) {
 
         static BuildingDto from(Building b) {
@@ -81,6 +84,14 @@ public class OrderController {
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto rate(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody RatingRequest req) {
         Order o = orders.rate(userId(jwt), id, req.stars(), req.comment());
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
+    }
+
+    /** SCRUM-58: tip the courier once, from 0.50 to 10.00 EUR, on a delivered order. */
+    @PostMapping("/api/orders/{id}/tip")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderDto tip(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody TipRequest req) {
+        Order o = orders.tip(userId(jwt), id, req.amount());
         return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
     }
 

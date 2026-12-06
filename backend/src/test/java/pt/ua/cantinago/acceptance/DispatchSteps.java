@@ -330,6 +330,30 @@ public class DispatchSteps {
         assertThat(e.get("averageRating")).isNotNull();
     }
 
+    @Dado("que a cliente {string} deu {word} € de gorjeta ao estafeta")
+    public void tipped(String customer, String amount) {
+        tips(customer, amount);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Quando("a cliente {string} dá {word} € de gorjeta ao estafeta")
+    public void tips(String customer, String amount) {
+        api.login(PEOPLE.get(customer));
+        post("/api/orders/{id}/tip", current, Map.of("amount", new BigDecimal(amount)));
+    }
+
+    @Entao("a gorjeta responde com o estado {int}")
+    public void tipAnswered(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @Entao("foi cobrada uma gorjeta de {word} € no gateway de pagamento")
+    public void tipCharged(String amount) {
+        assertThat(jdbc.queryForObject(
+                "SELECT amount FROM charges WHERE order_id = ? AND type = 'TIP' AND status = 'ACCEPTED'",
+                BigDecimal.class, current)).isEqualByComparingTo(amount);
+    }
+
     private BigDecimal earnings(String courier) {
         api.login(PEOPLE.get(courier));
         Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);

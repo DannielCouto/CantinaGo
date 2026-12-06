@@ -15,6 +15,7 @@ import {
   type Vendor,
 } from './api'
 import RatingForm from './RatingForm'
+import TipForm from './TipForm'
 import ProblemForm from './ProblemForm'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
@@ -331,6 +332,16 @@ export default function CustomerPanel({ token }: Props) {
               onRated={(rated) => setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, rating: rated.rating } : x)))}
             />
           )}
+          {o.status === 'DELIVERED' && o.tip === 0 && (
+            <TipForm
+              token={token}
+              orderId={o.id}
+              onTipped={(tipped) =>
+                setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, tip: tipped.tip, total: tipped.total } : x)))
+              }
+            />
+          )}
+          {o.tip > 0 && <p className="ok">Deste {euros(o.tip)} de gorjeta ao estafeta. Obrigado!</p>}
           {o.rating && (
             <p className="muted">
               A tua avaliação: {o.rating.stars} de 5 estrelas <span aria-hidden="true">{'★'.repeat(o.rating.stars)}</span>
