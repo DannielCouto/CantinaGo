@@ -179,6 +179,20 @@ public class Order {
         incident = new Incident(kind, description, at);
     }
 
+    /**
+     * SCRUM-50: the manager takes the order back from a courier who can no longer deliver it, before
+     * pickup: assigned → ready. A new pickup QR means the first courier's no longer works, and their
+     * incident does not follow the order to the next courier.
+     */
+    public void release(String newPickupToken) {
+        require(OrderStatus.ASSIGNED);
+        courierId = null;
+        assignedAt = null;
+        incident = null;
+        pickupToken = newPickupToken;
+        status = OrderStatus.READY;
+    }
+
     /** SCRUM-62: picked up → delivered without the customer's code. */
     public void confirmByAssistance(long operator, String reason, Instant at) {
         require(OrderStatus.PICKED_UP);
@@ -210,6 +224,31 @@ public class Order {
             throw new IllegalStateException("Order " + id + " was already rated");
         }
         rating = new Rating(stars, comment, at);
+    }
+
+    /** SCRUM-58: lowest and highest tip, in EUR. */
+    public static final BigDecimal MIN_TIP = new BigDecimal("0.50");
+    public static final BigDecimal MAX_TIP = new BigDecimal("10.00");
+
+    /** SCRUM-58: after the delivery, the customer tips the courier once, from 0.50 to 10.00 EUR. */
+    public void tip(BigDecimal amount) {
+        checkTip(amount);
+        tip = amount.setScale(2);
+    }
+
+    /** SCRUM-58: throws if {@link #tip} would refuse this amount, so it is checked before charging. */
+    public void checkTip(BigDecimal amount) {
+        require(OrderStatus.DELIVERED);
+        if (amount.stripTrailingZeros().scale() > 2
+                || amount.compareTo(MIN_TIP) < 0 || amount.compareTo(MAX_TIP) > 0) {
+            throw new IllegalArgumentException("A tip is from 0.50 to 10.00 EUR, in cents");
+        }
+        if (tip.signum() > 0) {
+            throw new IllegalStateException("Order " + id + " was already tipped");
+        }
+        if (payoutId != null) {
+            throw new IllegalStateException("Order " + id + " was already paid to the courier");
+        }
     }
 
     /** US9.3: a delivery is paid once. */

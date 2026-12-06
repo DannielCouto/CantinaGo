@@ -477,4 +477,67 @@ class DispatchServiceTest {
 
         assertThat(dispatch.offer(TIAGO)).isPresent();
     }
+
+    // --- SCRUM-48 (US6.2): orders for the same destination in one trip ---
+
+    private void carrying(Order... held) {
+        for (Order o : held) {
+            ReflectionTestUtils.setField(o, "courierId", TIAGO);
+        }
+        when(orders.findByCourierIdAndStatusInOrderByDeliverAt(TIAGO,
+                List.of(OrderStatus.ASSIGNED, OrderStatus.PICKED_UP))).thenReturn(List.of(held));
+    }
+
+    private static Order held(long id, double km, Instant deliverAt, OrderStatus status) {
+        Order o = readyOrder(id, 2L, km, deliverAt, NOW.minusSeconds(600));
+        ReflectionTestUtils.setField(o, "status", status);
+        return o;
+    }
+
+    /** US6.2: after accepting one order, the courier is offered first one for the same destination. */
+    @Test
+    void anOrderForTheSameDestinationComesFirst() {
+        vendorAt(2L, 0);
+        carrying(held(150L, 1.0, NOW, OrderStatus.ASSIGNED));
+        Order near = readyOrder(201L, 2L, 0.5, NOW, NOW);
+        Order sameStop = readyOrder(202L, 2L, 1.0, NOW.plusSeconds(600), NOW);
+        ready(near, sameStop);
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(202L);
+        assertThat(dispatch.groupedWith(TIAGO, sameStop)).contains(150L);
+        assertThat(dispatch.groupedWith(TIAGO, near)).isEmpty();
+    }
+
+    /** Once the courier picked their order up, the trip has left the point of sale: no grouping. */
+    @Test
+    void aPickedUpOrderDoesNotGroup() {
+        vendorAt(2L, 0);
+        carrying(held(150L, 1.0, NOW, OrderStatus.PICKED_UP));
+        Order sameStop = readyOrder(202L, 2L, 1.0, NOW.plusSeconds(600), NOW);
+        ready(readyOrder(201L, 2L, 0.5, NOW, NOW), sameStop);
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(201L);
+        assertThat(dispatch.groupedWith(TIAGO, sameStop)).isEmpty();
+    }
+
+    /** Same destination but due much later: the usual order (US6.3) stands. */
+    @Test
+    void anOrderDueMuchLaterDoesNotGroup() {
+        vendorAt(2L, 0);
+        carrying(held(150L, 1.0, NOW, OrderStatus.ASSIGNED));
+        ready(readyOrder(201L, 2L, 0.5, NOW, NOW), readyOrder(202L, 2L, 1.0, NOW.plusSeconds(901), NOW));
+
+        assertThat(dispatch.offer(TIAGO)).get().extracting(Proposal::getOrderId).isEqualTo(201L);
+    }
+
+    /** BR18 still applies to an order that would group. */
+    @Test
+    void br18StillAppliesToAGroupedOrder() {
+        bikeAtCentre(11);
+        vendorAt(2L, 0);
+        carrying(held(150L, 5.0, NOW, OrderStatus.ASSIGNED));
+        ready(readyOrder(202L, 2L, 5.0, NOW, NOW));
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
 }

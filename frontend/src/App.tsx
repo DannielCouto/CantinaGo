@@ -12,6 +12,7 @@ import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
 import PayoutsPanel from './PayoutsPanel'
 import ProblemsPanel from './ProblemsPanel'
+import ReassignPanel from './ReassignPanel'
 import RulesPanel from './RulesPanel'
 import SpaceChooser from './SpaceChooser'
 import StaffPanel from './StaffPanel'
@@ -31,6 +32,7 @@ function ManagementSpace({ session }: { session: Session }) {
     <>
       {operator && <AssistancePanel token={token} />}
       {operator && <ProblemsPanel token={token} />}
+      {manager && <ReassignPanel token={token} />}
       {manager && <CourierApplicationsPanel token={token} />}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}

@@ -48,8 +48,9 @@ public class DeliveryController {
         this.accounts = accounts;
     }
 
+    /** {@code groupsWith}: the accepted order this one goes with in one trip (SCRUM-48), or null. */
     public record OfferDto(long orderId, String vendorName, String location, Instant deliverAt, BigDecimal fee,
-            Instant expiresAt) {}
+            Instant expiresAt, Long groupsWith) {}
 
     public record WaitingDto(int count) {}
 
@@ -85,7 +86,8 @@ public class DeliveryController {
         return dispatch.offer(courierId(jwt)).map(p -> {
             Order o = dispatch.order(p.getOrderId());
             return ResponseEntity.ok(new OfferDto(o.getId(), o.getVendorName(), o.getLocation().describe(),
-                    o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt()));
+                    o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt(),
+                    dispatch.groupedWith(courierId(jwt), o).orElse(null)));
         }).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
