@@ -38,6 +38,10 @@ class StaffOrderControllerTest {
     @MockitoBean
     private OrderService orders;
 
+    /** SCRUM-39: needed by OrderController in this slice. */
+    @MockitoBean
+    private pt.ua.cantinago.orders.ArrivalService arrival;
+
     private static RequestPostProcessor fernanda() {
         return jwt().jwt(j -> j.subject("9")).authorities(new SimpleGrantedAuthority("ROLE_STAFF"));
     }

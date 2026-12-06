@@ -370,6 +370,8 @@ export interface Order {
   problem?: ProblemSummary | null
   /** SCRUM-60: how the customer rated the delivery, if they did. */
   rating?: Rating | null
+  /** SCRUM-39: the courier's e-bike is near the delivery point. */
+  courierArriving?: boolean
 }
 
 export interface Rating {
@@ -679,6 +681,11 @@ export function confirmAssisted(token: string, orderId: number, reason: string):
 /** Cancelled, with the customer refunded. */
 export function cancelAssisted(token: string, orderId: number, reason: string): Promise<AssistedOrder> {
   return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
+}
+
+/** SCRUM-50: the manager puts an order back in the queue, before pickup, for another courier. */
+export function releaseAssisted(token: string, orderId: number): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/release`, { method: 'POST', token })
 }
 
 export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'

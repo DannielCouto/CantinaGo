@@ -252,7 +252,7 @@ public class OrderService {
         return String.format("%04d", RANDOM.nextInt(10_000));
     }
 
-    private static String pickupToken() {
+    static String pickupToken() {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

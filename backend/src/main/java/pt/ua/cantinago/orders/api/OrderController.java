@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.cantinago.orders.ArrivalService;
 import pt.ua.cantinago.orders.OrderService;
 import pt.ua.cantinago.orders.OrderService.LineRequest;
 import pt.ua.cantinago.orders.OrderService.LocationRequest;
@@ -34,9 +35,11 @@ public class OrderController {
 
     private final OrderService orders;
     private final ProblemService problems;
+    private final ArrivalService arrival;
 
-    public OrderController(OrderService orders, ProblemService problems) {
+    public OrderController(OrderService orders, ProblemService problems, ArrivalService arrival) {
         this.orders = orders;
+        this.arrival = arrival;
         this.problems = problems;
     }
 
@@ -99,7 +102,7 @@ public class OrderController {
     @PreAuthorize("hasRole('CUSTOMER')")
     public OrderDto one(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         Order o = orders.mine(userId(jwt), id);
-        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()));
+        return OrderDto.from(o, problems.ofOrders(List.of(o.getId())).get(o.getId()), arrival.isArriving(o));
     }
 
     @GetMapping("/api/orders")
@@ -107,7 +110,7 @@ public class OrderController {
     public List<OrderDto> mine(@AuthenticationPrincipal Jwt jwt) {
         List<Order> mine = orders.myOrders(userId(jwt));
         Map<Long, ProblemReport> reported = problems.ofOrders(mine.stream().map(Order::getId).toList());
-        return mine.stream().map(o -> OrderDto.from(o, reported.get(o.getId()))).toList();
+        return mine.stream().map(o -> OrderDto.from(o, reported.get(o.getId()), arrival.isArriving(o))).toList();
     }
 
     @GetMapping("/api/buildings")
