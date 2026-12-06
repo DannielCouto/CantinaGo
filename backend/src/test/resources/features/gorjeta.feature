@@ -8,12 +8,13 @@ Funcionalidade: Dar gorjeta ao estafeta
     E o estafeta "Tiago" aceitou o pedido
     E o estafeta "Tiago" confirma a entrega
 
-  @BR14
+  @BR14 @SCRUM-977
   Cenário: A gorjeta vai toda para o estafeta
     Quando a cliente "Inês" dá 1.00 € de gorjeta ao estafeta
     Então foi cobrada uma gorjeta de 1.00 € no gateway de pagamento
     E os ganhos do estafeta "Tiago" aumentam 2.50 €
 
+  @SCRUM-979
   Esquema do Cenário: A gorjeta vai de 0,50 € a 10,00 €
     Quando a cliente "Inês" dá <valor> € de gorjeta ao estafeta
     Então a gorjeta responde com o estado <estado>
@@ -25,13 +26,14 @@ Funcionalidade: Dar gorjeta ao estafeta
       | 10.00 | 200    |
       | 10.01 | 400    |
 
+  @SCRUM-978
   Cenário: Uma entrega só recebe uma gorjeta
     Dado que a cliente "Inês" deu 1.00 € de gorjeta ao estafeta
     Quando a cliente "Inês" dá 2.00 € de gorjeta ao estafeta
     Então a gorjeta responde com o estado 409
     E os ganhos do estafeta "Tiago" aumentam 2.50 €
 
-  @BR14
+  @BR14 @SCRUM-976
   Cenário: Uma gorjeta recusada pelo gateway não conta
     Dado que o gateway de pagamento recusa as cobranças
     Quando a cliente "Inês" dá 1.00 € de gorjeta ao estafeta
