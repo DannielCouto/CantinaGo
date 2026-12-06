@@ -84,7 +84,21 @@ class DeliveryControllerTest {
                 .andExpect(jsonPath("$.orderId").value(101))
                 .andExpect(jsonPath("$.vendorName").value("Cantina do Crasto"))
                 .andExpect(jsonPath("$.fee").value(1.50))
-                .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"));
+                .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"))
+                .andExpect(jsonPath("$.groupsWith").doesNotExist());
+    }
+
+    /** SCRUM-48: the offer says which accepted order it goes with in one trip. */
+    @Test
+    void anOfferForTheSameDestinationSaysWhichOrderItJoins() throws Exception {
+        Order o = order(OrderStatus.READY);
+        when(dispatch.offer(6L)).thenReturn(Optional.of(Proposal.of(101L, 6L, OrderFixtures.T, Duration.ofSeconds(60))));
+        when(dispatch.order(101L)).thenReturn(o);
+        when(dispatch.groupedWith(6L, o)).thenReturn(Optional.of(100L));
+
+        mvc.perform(post("/api/deliveries/offer").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupsWith").value(100));
     }
 
     /** US4.2 */

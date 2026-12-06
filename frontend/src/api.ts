@@ -517,6 +517,8 @@ export interface Offer {
   fee: number
   /** BR17: accept before this. */
   expiresAt: string
+  /** SCRUM-48: the accepted order this one goes with in one trip, if any. */
+  groupsWith?: number | null
 }
 
 /** The courier's view of an order: the pickup QR token, never the customer's code. */

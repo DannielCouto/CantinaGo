@@ -25,6 +25,7 @@ import pt.ua.cantinago.orders.domain.OrderStatus;
 import pt.ua.cantinago.orders.domain.Proposal;
 import pt.ua.cantinago.orders.domain.ProposalRepository;
 import pt.ua.cantinago.orders.domain.ProposalStatus;
+import pt.ua.cantinago.orders.domain.TripGroup;
 
 /**
  * Matching ready orders with available couriers (US6.1, US5.1, US6.3; BR8, BR17, BR18) and delivering them (US3.7,
@@ -131,7 +132,8 @@ public class DispatchService {
 
     /**
      * Ready orders neither proposed to anyone nor refused by this courier that the e-bike's battery can
-     * finish (BR18), soonest delivery first, then nearest point of sale, then oldest (US6.3).
+     * finish (BR18). Those that go in one trip with an order the courier has still to pick up come first
+     * (US6.2); then soonest delivery, nearest point of sale, oldest (US6.3).
      */
     private Stream<Order> openTo(long courierId, List<Proposal> active) {
         Optional<CourierBikes.BikeInUse> bike = bikes.bikeInUse(courierId);
@@ -143,6 +145,7 @@ public class DispatchService {
         GeoPoint from = position(courierId, bike.get(), centre);
         Map<Long, GeoPoint> shops = vendors.all();
         Set<Long> taken = active.stream().map(Proposal::getOrderId).collect(Collectors.toSet());
+        List<Order> toPickUp = toPickUp(courierId);
         return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
                 .filter(o -> !taken.contains(o.getId()))
                 .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED))
@@ -150,11 +153,13 @@ public class DispatchService {
                     GeoPoint shop = shops.getOrDefault(o.getVendorId(), centre);
                     GeoPoint to = new GeoPoint(o.getLocation().getLatitude(), o.getLocation().getLongitude());
                     double toShop = metres(from.distanceKm(shop));
-                    return new Candidate(o, toShop, metres(toShop + shop.distanceKm(to)));
+                    boolean grouped = toPickUp.stream().anyMatch(h -> TripGroup.sameTrip(h, o));
+                    return new Candidate(o, toShop, metres(toShop + shop.distanceKm(to)), grouped);
                 })
                 .filter(c -> BatteryRange.canComplete(bike.get().battery(), c.tripKm(), r.kmPerBatteryPercent(),
                         r.rangeMarginPercent()))
-                .sorted(Comparator.comparing((Candidate c) -> c.order().getDeliverAt())
+                .sorted(Comparator.comparing((Candidate c) -> !c.grouped())
+                        .thenComparing(c -> c.order().getDeliverAt())
                         .thenComparingDouble(Candidate::toShopKm)
                         .thenComparing(c -> c.order().getCreatedAt()))
                 .map(Candidate::order);
@@ -181,7 +186,23 @@ public class DispatchService {
         return Math.round(km * 1000) / 1000.0;
     }
 
-    private record Candidate(Order order, double toShopKm, double tripKm) {}
+    private record Candidate(Order order, double toShopKm, double tripKm, boolean grouped) {}
+
+    /** SCRUM-48: the courier's accepted orders not yet picked up, which a new order can join. */
+    private List<Order> toPickUp(long courierId) {
+        return orders.findByCourierIdAndStatusInOrderByDeliverAt(courierId, CARRYING).stream()
+                .filter(o -> o.getStatus() == OrderStatus.ASSIGNED)
+                .toList();
+    }
+
+    /** SCRUM-48: the accepted order, still to pick up, that {@code order} would go with in one trip. */
+    @Transactional(readOnly = true)
+    public Optional<Long> groupedWith(long courierId, Order order) {
+        return toPickUp(courierId).stream()
+                .filter(h -> TripGroup.sameTrip(h, order))
+                .map(Order::getId)
+                .findFirst();
+    }
 
     /** US6.1: accept within the time limit (BR17), with a bike in use and room on it (BR8). */
     @Transactional

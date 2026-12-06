@@ -240,6 +240,9 @@ export default function DeliveriesPanel({ token, onCarryingChange }: Props) {
           <p className="muted">
             {offer.location} · {dayHourMinute(offer.deliverAt)} · ganhas {euros(offer.fee)}
           </p>
+          {offer.groupsWith != null && (
+            <p className="ok">Mesmo destino que o pedido #{offer.groupsWith}: leva os dois na mesma viagem.</p>
+          )}
           <div className="actions">
             <button type="button" onClick={() => accept(offer)} disabled={left === 0}>
               Aceitar
