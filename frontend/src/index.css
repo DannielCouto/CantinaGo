@@ -1067,3 +1067,13 @@ button.small {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* SCRUM-64 */
+.top-dishes ol {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+}
+
+.top-dishes li {
+  padding: 0.2rem 0;
+}
