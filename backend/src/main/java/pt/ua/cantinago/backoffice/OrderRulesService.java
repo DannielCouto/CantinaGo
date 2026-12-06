@@ -1,5 +1,6 @@
 package pt.ua.cantinago.backoffice;
 
+import java.math.BigDecimal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.domain.OrderRulesEntity;
@@ -24,6 +25,14 @@ public class OrderRulesService {
     public OrderRules update(OrderRules rules) {
         OrderRulesEntity row = row();
         row.apply(rules);
+        return row.toRules();
+    }
+
+    /** SCRUM-53: only the service area (BR10) changes; the other rules stay as they are. */
+    @Transactional
+    public OrderRules setServiceArea(BigDecimal radiusKm, double latitude, double longitude) {
+        OrderRulesEntity row = row();
+        row.apply(row.toRules().withServiceArea(radiusKm, latitude, longitude));
         return row.toRules();
     }
 

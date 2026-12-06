@@ -214,6 +214,21 @@ describe('Suggested delivery time (US3.2)', () => {
     expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T11:30')
   })
 
+  it('suggests a time within the ordering hours (SCRUM-33)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/vendors': () => Response.json([{ ...vendors[0], orderWindows: [{ opensAt: '12:15:00', closesAt: '13:00:00' }] }]),
+      'GET /api/vendors/2/products?date=2026-12-07': () => Response.json(products),
+    })
+    const user = setup()
+    render(<CustomerPanel token="t" />)
+
+    await user.selectOptions(await screen.findByLabelText('Dia'), '2026-12-07')
+    await user.click(await screen.findByRole('button', { name: 'Adicionar Francesinha' }))
+
+    expect(screen.getByLabelText('Entregar às')).toHaveValue('2026-12-07T12:15')
+  })
+
   it('follows the day when it changes with dishes in the cart', async () => {
     const user = setup()
     render(<CustomerPanel token="t" />)
@@ -274,6 +289,24 @@ describe('Suggested delivery time (US3.2)', () => {
     const card = await screen.findByRole('region', { name: 'Pedido 101' })
 
     expect(within(card).getByRole('radiogroup', { name: 'Avalia a entrega' })).toBeInTheDocument()
+  })
+
+  it('offers a tip once the order is delivered, and shows it after (SCRUM-58)', async () => {
+    mockApi({
+      ...base,
+      'GET /api/orders': () => Response.json([{ ...order, status: 'DELIVERED', problem: null, rating: null, tip: 0 }]),
+      'POST /api/orders/101/tip': () => Response.json({ ...order, status: 'DELIVERED', problem: null, rating: null, tip: 1, total: 7 }),
+    })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await user.click(await screen.findByRole('tab', { name: /Os meus pedidos/ }))
+    const card = await screen.findByRole('region', { name: 'Pedido 101' })
+    await user.click(within(card).getByRole('button', { name: /^Dar 1,00\s€ de gorjeta$/ }))
+
+    expect(await within(card).findByText(/Deste 1,00\s€ de gorjeta ao estafeta/)).toBeInTheDocument()
+    expect(within(card).getByText(/Total 7,00\s€/)).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Dar gorjeta' })).not.toBeInTheDocument()
   })
 
   it('shows the rating given instead of the form (SCRUM-60)', async () => {

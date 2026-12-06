@@ -1010,6 +1010,38 @@ button.small {
   background: var(--accent);
 }
 
+.order-hours fieldset {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.order-hours-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.order-hours-row input[type='time'] {
+  margin-left: 0.25rem;
+}
+
+.tip-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.tip-form input[type='number'] {
+  width: 7rem;
+}
+
 /* US5.3: couriers expected per hour */
 .table-scroll {
   overflow-x: auto;
@@ -1034,4 +1066,68 @@ button.small {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* SCRUM-53: service area map */
+.service-map {
+  width: 100%;
+  max-width: 400px;
+  aspect-ratio: 1;
+  cursor: crosshair;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: block;
+}
+
+.service-map-ground {
+  fill: #f4f6f1;
+}
+
+.service-map-area {
+  fill: rgba(46, 125, 50, 0.15);
+  stroke: #2e7d32;
+  stroke-width: 2;
+}
+
+.service-map-building {
+  fill: #37474f;
+}
+
+.service-map-centre {
+  fill: #c62828;
+}
+
+.service-map-north {
+  font-size: 12px;
+  fill: #555;
+}
+
+.service-area-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+/* SCRUM-52 */
+.directions .actions a {
+  margin-right: 0.75rem;
+}
+
+/* SCRUM-64 */
+.top-dishes ol {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+}
+
+.top-dishes li {
+  padding: 0.2rem 0;
+}
+
+/* SCRUM-39: arrival notice */
+.arriving {
+  background: #fff4d6;
+  border-left: 4px solid #f0a500;
+  padding: 0.5rem 0.75rem;
+  border-radius: 4px;
 }

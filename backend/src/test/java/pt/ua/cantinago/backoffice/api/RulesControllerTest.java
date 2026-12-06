@@ -141,4 +141,58 @@ class RulesControllerTest {
         }
         verify(orderRules, never()).update(any());
     }
+
+    /** SCRUM-53: the manager sets the service area on the map: centre and radius only. */
+    @Test
+    void managerSetsTheServiceArea() throws Exception {
+        pt.ua.cantinago.backoffice.OrderRules moved = pt.ua.cantinago.backoffice.OrderRules.defaults()
+                .withServiceArea(new BigDecimal("1.5"), 40.63331, -8.65954);
+        when(orderRules.setServiceArea(new BigDecimal("1.5"), 40.63331, -8.65954)).thenReturn(moved);
+
+        mvc.perform(put("/api/rules/orders/service-area")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"radiusKm\":1.5,\"latitude\":40.63331,\"longitude\":-8.65954}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceRadiusKm").value(1.5))
+                .andExpect(jsonPath("$.campusLatitude").value(40.63331));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"radiusKm\":0.4,\"latitude\":40.63,\"longitude\":-8.65}",
+        "{\"radiusKm\":10.1,\"latitude\":40.63,\"longitude\":-8.65}",
+        "{\"radiusKm\":1.55,\"latitude\":40.63,\"longitude\":-8.65}",
+        "{\"radiusKm\":1.5,\"longitude\":-8.65}",
+        "{\"radiusKm\":1.5,\"latitude\":91,\"longitude\":-8.65}"})
+    void aServiceAreaFrom500MetresTo10KmWithACentre(String body) throws Exception {
+        mvc.perform(put("/api/rules/orders/service-area")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(orderRules);
+    }
+
+    @Test
+    void theRadiusBoundsAreAccepted() throws Exception {
+        when(orderRules.setServiceArea(any(), org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.anyDouble())).thenReturn(pt.ua.cantinago.backoffice.OrderRules.defaults());
+        for (String radius : new String[] {"0.5", "10.0"}) {
+            mvc.perform(put("/api/rules/orders/service-area")
+                            .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER")))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"radiusKm\":" + radius + ",\"latitude\":40.63,\"longitude\":-8.65}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void onlyTheManagerSetsTheServiceArea() throws Exception {
+        mvc.perform(put("/api/rules/orders/service-area")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_OPERATOR")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"radiusKm\":1.5,\"latitude\":40.63,\"longitude\":-8.65}"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(orderRules);
+    }
 }

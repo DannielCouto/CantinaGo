@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.ua.cantinago.accounts.AccountService;
 import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.AssistanceService;
+import pt.ua.cantinago.orders.DirectionsService;
 import pt.ua.cantinago.orders.DispatchService;
 import pt.ua.cantinago.orders.Earnings;
 import pt.ua.cantinago.orders.domain.CourierAvailability;
@@ -35,17 +36,21 @@ import pt.ua.cantinago.orders.domain.Order;
 public class DeliveryController {
 
     private final DispatchService dispatch;
+    private final DirectionsService directions;
     private final AssistanceService assistance;
     private final AccountService accounts;
 
-    public DeliveryController(DispatchService dispatch, AssistanceService assistance, AccountService accounts) {
+    public DeliveryController(DispatchService dispatch, AssistanceService assistance, AccountService accounts,
+            DirectionsService directions) {
         this.dispatch = dispatch;
+        this.directions = directions;
         this.assistance = assistance;
         this.accounts = accounts;
     }
 
+    /** {@code groupsWith}: the accepted order this one goes with in one trip (SCRUM-48), or null. */
     public record OfferDto(long orderId, String vendorName, String location, Instant deliverAt, BigDecimal fee,
-            Instant expiresAt) {}
+            Instant expiresAt, Long groupsWith) {}
 
     public record WaitingDto(int count) {}
 
@@ -81,7 +86,8 @@ public class DeliveryController {
         return dispatch.offer(courierId(jwt)).map(p -> {
             Order o = dispatch.order(p.getOrderId());
             return ResponseEntity.ok(new OfferDto(o.getId(), o.getVendorName(), o.getLocation().describe(),
-                    o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt()));
+                    o.getDeliverAt(), o.getDeliveryFee().add(o.getTip()), p.getExpiresAt(),
+                    dispatch.groupedWith(courierId(jwt), o).orElse(null)));
         }).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
@@ -127,7 +133,7 @@ public class DeliveryController {
 
     private CourierOrderDto toDto(Order o) {
         String customer = accounts.findById(o.getCustomerId()).map(UserAccount::getName).orElse("");
-        return CourierOrderDto.from(o, customer);
+        return CourierOrderDto.from(o, customer, directions.to(o));
     }
 
     private static long courierId(Jwt jwt) {

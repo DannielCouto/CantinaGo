@@ -69,6 +69,11 @@ public class Proposal {
         status = ProposalStatus.REFUSED;
     }
 
+    /** SCRUM-50: the order was taken back from this courier, so it is never proposed to them again. */
+    public void takeBack() {
+        status = ProposalStatus.REFUSED;
+    }
+
     public Long getId() {
         return id;
     }

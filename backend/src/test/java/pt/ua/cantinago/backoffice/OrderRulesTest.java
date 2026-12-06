@@ -49,4 +49,18 @@ class OrderRulesTest {
                 d.acceptSeconds(), d.kmPerBatteryPercent(), d.rangeMarginPercent(), -1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    /** SCRUM-53: the manager moves the service area (BR10) on the map; the other rules stay. */
+    @Test
+    void theServiceAreaChangesAlone() {
+        OrderRules d = OrderRules.defaults();
+
+        OrderRules moved = d.withServiceArea(new BigDecimal("1.5"), 40.63331, -8.65954);
+
+        assertThat(moved.serviceRadiusKm()).isEqualByComparingTo("1.5");
+        assertThat(moved.campusLatitude()).isEqualTo(40.63331);
+        assertThat(moved.campusLongitude()).isEqualTo(-8.65954);
+        assertThat(moved).usingRecursiveComparison()
+                .ignoringFields("serviceRadiusKm", "campusLatitude", "campusLongitude").isEqualTo(d);
+    }
 }

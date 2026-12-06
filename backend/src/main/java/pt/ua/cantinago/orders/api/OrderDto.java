@@ -19,7 +19,7 @@ import pt.ua.cantinago.orders.domain.Rating;
 public record OrderDto(Long id, long vendorId, String vendorName, OrderStatus status, List<OrderLine> lines,
         LocationKind locationKind, String location, Instant deliverAt, Instant createdAt, BigDecimal itemsTotal,
         BigDecimal deliveryFee, BigDecimal tip, BigDecimal total, PaymentMethod paymentMethod, String deliveryCode,
-        ProblemSummary problem, Rating rating) {
+        ProblemSummary problem, Rating rating, boolean courierArriving) {
 
     /** SCRUM-61: the customer's report on this order and what the assistance decided. */
     public record ProblemSummary(long id, ProblemStatus status, BigDecimal refundAmount, String rejectionReason,
@@ -36,9 +36,14 @@ public record OrderDto(Long id, long vendorId, String vendorName, OrderStatus st
     }
 
     static OrderDto from(Order o, ProblemReport problem) {
+        return from(o, problem, false);
+    }
+
+    /** {@code courierArriving}: SCRUM-39, the courier is about to arrive with this order. */
+    static OrderDto from(Order o, ProblemReport problem, boolean courierArriving) {
         return new OrderDto(o.getId(), o.getVendorId(), o.getVendorName(), o.getStatus(), o.getLines(),
                 o.getLocation().getKind(), o.getLocation().describe(), o.getDeliverAt(), o.getCreatedAt(),
                 o.getItemsTotal(), o.getDeliveryFee(), o.getTip(), o.total(), o.getPaymentMethod(), o.getDeliveryCode(),
-                ProblemSummary.from(problem), o.getRating());
+                ProblemSummary.from(problem), o.getRating(), courierArriving);
     }
 }

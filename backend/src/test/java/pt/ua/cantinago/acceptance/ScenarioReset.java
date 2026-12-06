@@ -31,6 +31,12 @@ public class ScenarioReset {
     @After(order = 0)
     public void restore() {
         jdbc.update("UPDATE products SET sold_out = FALSE");
+        // SCRUM-53: the service area as seeded (V9): 2 km around the Reitoria.
+        jdbc.update("UPDATE order_rules SET service_radius_km = 2.0, campus_latitude = 40.63128,"
+                + " campus_longitude = -8.65744 WHERE id = 1");
+        jdbc.update("DELETE FROM vendor_order_hours");
+        jdbc.update("INSERT INTO vendor_order_hours (vendor_id, opens_at, closes_at)"
+                + " SELECT vendor_id, opens_at, closes_at FROM vendor_hours");
         jdbc.update("DELETE FROM tickets");
         jdbc.update("DELETE FROM charges");
         jdbc.update("DELETE FROM problem_reports");

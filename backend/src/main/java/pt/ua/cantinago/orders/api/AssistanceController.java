@@ -19,7 +19,7 @@ import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.orders.AssistanceService;
 import pt.ua.cantinago.orders.domain.Order;
 
-/** The operator helps couriers with orders they cannot deliver (SCRUM-62). */
+/** The operator helps couriers with orders they cannot deliver (SCRUM-62); the manager reassigns them (SCRUM-50). */
 @RestController
 @RequestMapping("/api/assistance/orders")
 @PreAuthorize("hasRole('OPERATOR')")
@@ -36,6 +36,7 @@ public class AssistanceController {
     public record CloseRequest(@NotBlank @Size(max = 300) String reason) {}
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('OPERATOR', 'MANAGER')")
     public List<AssistedOrderDto> inProgress() {
         return assistance.inProgress().stream().map(this::toDto).toList();
     }
@@ -50,6 +51,13 @@ public class AssistanceController {
     public AssistedOrderDto cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
             @Valid @RequestBody CloseRequest req) {
         return toDto(assistance.cancel(Long.parseLong(jwt.getSubject()), id, req.reason()));
+    }
+
+    /** SCRUM-50: the manager puts an order back in the queue, before pickup, for another courier. */
+    @PostMapping("/{id}/release")
+    @PreAuthorize("hasRole('MANAGER')")
+    public AssistedOrderDto release(@PathVariable long id) {
+        return toDto(assistance.release(id));
     }
 
     private AssistedOrderDto toDto(Order o) {
