@@ -171,4 +171,26 @@ class OrderControllerTest {
                 .andExpect(status().isBadRequest());
         verify(orders, never()).rate(anyLong(), anyLong(), anyInt(), any());
     }
+
+    /** SCRUM-58: a tip on a delivered order. */
+    @Test
+    void aCustomerTipsTheCourier() throws Exception {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        o.tip(new BigDecimal("1.00"));
+        when(orders.tip(7L, 101L, new BigDecimal("1.00"))).thenReturn(o);
+
+        mvc.perform(post("/api/orders/101/tip").with(ines()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":1.00}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tip").value(1.00))
+                .andExpect(jsonPath("$.total").value(7.00));
+    }
+
+    @Test
+    void aTipNeedsAnAmount() throws Exception {
+        mvc.perform(post("/api/orders/101/tip").with(ines()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        verify(orders, never()).tip(anyLong(), anyLong(), any());
+    }
 }

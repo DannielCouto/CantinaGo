@@ -226,6 +226,31 @@ public class Order {
         rating = new Rating(stars, comment, at);
     }
 
+    /** SCRUM-58: lowest and highest tip, in EUR. */
+    public static final BigDecimal MIN_TIP = new BigDecimal("0.50");
+    public static final BigDecimal MAX_TIP = new BigDecimal("10.00");
+
+    /** SCRUM-58: after the delivery, the customer tips the courier once, from 0.50 to 10.00 EUR. */
+    public void tip(BigDecimal amount) {
+        checkTip(amount);
+        tip = amount.setScale(2);
+    }
+
+    /** SCRUM-58: throws if {@link #tip} would refuse this amount, so it is checked before charging. */
+    public void checkTip(BigDecimal amount) {
+        require(OrderStatus.DELIVERED);
+        if (amount.stripTrailingZeros().scale() > 2
+                || amount.compareTo(MIN_TIP) < 0 || amount.compareTo(MAX_TIP) > 0) {
+            throw new IllegalArgumentException("A tip is from 0.50 to 10.00 EUR, in cents");
+        }
+        if (tip.signum() > 0) {
+            throw new IllegalStateException("Order " + id + " was already tipped");
+        }
+        if (payoutId != null) {
+            throw new IllegalStateException("Order " + id + " was already paid to the courier");
+        }
+    }
+
     /** US9.3: a delivery is paid once. */
     public void markPaid(long payout) {
         require(OrderStatus.DELIVERED);

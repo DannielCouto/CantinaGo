@@ -1,7 +1,9 @@
 package pt.ua.cantinago.orders;
 
 import java.security.SecureRandom;
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,6 +27,7 @@ import pt.ua.cantinago.orders.domain.Order;
 import pt.ua.cantinago.orders.domain.OrderLine;
 import pt.ua.cantinago.orders.domain.OrderRepository;
 import pt.ua.cantinago.orders.domain.OrderStatus;
+import pt.ua.cantinago.orders.domain.TopDishes;
 import pt.ua.cantinago.orders.domain.ServiceZone;
 import pt.ua.cantinago.payments.PaymentService;
 
@@ -69,6 +72,9 @@ public class OrderService {
         }
         if (!vendor.hours().isOpenAt(at)) {
             throw new OrderRejectedException(vendor.getName() + " does not serve at the requested time");
+        }
+        if (!vendor.orderHours().isOpenAt(at)) {
+            throw new OrderRejectedException(vendor.getName() + " does not take orders for the requested time");
         }
         DeliveryLocation location = locate(where, r);
         List<OrderLine> orderLines = lines.stream().map(l -> line(vendorId, l, at.toLocalDate())).toList();
@@ -141,6 +147,21 @@ public class OrderService {
         return o;
     }
 
+    /**
+     * SCRUM-58: the customer tips the courier of their delivered order. The tip is checked before
+     * the charge, so a refused tip is never charged; a declined charge leaves no tip (402).
+     */
+    @Transactional
+    public Order tip(long customerId, long orderId, BigDecimal amount) {
+        Order o = orders.findByIdForUpdate(orderId)
+                .filter(x -> x.getCustomerId() == customerId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        o.checkTip(amount);
+        payments.chargeTip(o.getId(), amount);
+        o.tip(amount);
+        return o;
+    }
+
     /** US3.4: the customer cancels before preparation; a paid order is refunded. */
     @Transactional
     public Order cancel(long customerId, long orderId) {
@@ -161,6 +182,21 @@ public class OrderService {
         requireStaff(staffId, o.getVendorId());
         o.pickUp(token, clock.instant());
         return o;
+    }
+
+    /** SCRUM-64: what was actually bought, so not orders awaiting payment or cancelled. */
+    private static final List<OrderStatus> BOUGHT = List.of(OrderStatus.PAID, OrderStatus.READY,
+            OrderStatus.ASSIGNED, OrderStatus.PICKED_UP, OrderStatus.DELIVERED);
+
+    private static final int TOP_DISHES = 10;
+
+    /** SCRUM-64 (US11.2): the point of sale's most ordered dishes, for deliveries in the last days. */
+    @Transactional(readOnly = true)
+    public List<TopDishes.DishCount> topDishes(long staffId, long vendorId, int days) {
+        requireStaff(staffId, vendorId);
+        Instant now = clock.instant();
+        return TopDishes.of(orders.findByVendorIdAndStatusInAndDeliverAtGreaterThanEqualAndDeliverAtLessThan(
+                vendorId, BOUGHT, now.minus(Duration.ofDays(days)), now), TOP_DISHES);
     }
 
     private void requireStaff(long staffId, long vendorId) {
