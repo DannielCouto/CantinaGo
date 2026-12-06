@@ -151,6 +151,25 @@ public class EBike {
         maintenancePending = false;
     }
 
+    /**
+     * SCRUM-1130 (US7.13): the operator takes a docked bike (available or in maintenance) to another
+     * station; its status does not change. Room at the destination (BR3) is checked by the caller.
+     *
+     * @return the station it was at
+     */
+    public Station moveTo(Station destination) {
+        if (status != EBikeStatus.AVAILABLE && status != EBikeStatus.MAINTENANCE) {
+            throw new EBikeNotAvailableException(code, "cannot be moved while " + status);
+        }
+        if (station == destination || (station != null && station.getId() != null
+                && station.getId().equals(destination.getId()))) {
+            throw new IllegalArgumentException("E-bike " + code + " is already at " + destination.getName());
+        }
+        Station from = station;
+        station = destination;
+        return from;
+    }
+
     /** Lifecycle 3.3: maintenance → available when the ticket is closed. Other states are left alone. */
     public void restoreToService() {
         if (status == EBikeStatus.MAINTENANCE) {

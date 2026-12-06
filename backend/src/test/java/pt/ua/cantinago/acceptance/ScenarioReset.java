@@ -44,6 +44,7 @@ public class ScenarioReset {
         jdbc.update("DELETE FROM payout_runs");
         jdbc.update("DELETE FROM courier_availability");
         jdbc.update("DELETE FROM courier_free_time");
+        jdbc.update("DELETE FROM ebike_moves");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
         List<Object> seededIds = seededFleet.stream().map(b -> b.get("id")).toList();

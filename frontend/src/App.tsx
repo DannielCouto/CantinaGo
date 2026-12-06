@@ -7,6 +7,7 @@ import CourierCoveragePanel from './CourierCoveragePanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
 import FleetPanel from './FleetPanel'
+import RebalancePanel from './RebalancePanel'
 import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
@@ -44,6 +45,7 @@ function ManagementSpace({ session }: { session: Session }) {
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
       {(operator || manager) && <FleetPanel token={token} canManage={operator} />}
+      {(operator || manager) && <RebalancePanel token={token} canMove={operator} />}
       <StationBrowser />
     </>
   )

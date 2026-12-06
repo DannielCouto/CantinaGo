@@ -131,4 +131,67 @@ class EBikeAdminControllerTest {
         mvc.perform(post("/api/ebikes/EB-01/activate").with(as("OPERATOR")))
                 .andExpect(jsonPath("$.status").value("AVAILABLE"));
     }
+
+    private static RequestPostProcessor sofia() {
+        return jwt().jwt(j -> j.subject("5")).authorities(new SimpleGrantedAuthority("ROLE_OPERATOR"));
+    }
+
+    private pt.ua.cantinago.fleet.domain.EBikeMove move() {
+        EBike bike = new EBike("EB-07", EBikeType.NORMAL, EBikeStatus.AVAILABLE, 80, crasto);
+        return new pt.ua.cantinago.fleet.domain.EBikeMove(bike, station(1L, "Biblioteca", 10), crasto,
+                java.time.Instant.parse("2026-12-06T10:00:00Z"), 5L);
+    }
+
+    /** SCRUM-1130 (US7.13): the operator records a move; who moved it comes from the token. */
+    @Test
+    void operatorMovesAnEBike() throws Exception {
+        when(fleet.move("EB-07", 3L, 5L)).thenReturn(move());
+
+        mvc.perform(post("/api/ebikes/EB-07/moves").with(sofia())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"toStationId\":3}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ebikeCode").value("EB-07"))
+                .andExpect(jsonPath("$.from").value("Biblioteca"))
+                .andExpect(jsonPath("$.to").value("Cantina do Crasto"))
+                .andExpect(jsonPath("$.movedAt").value("2026-12-06T10:00:00Z"));
+    }
+
+    @Test
+    void aMoveNeedsADestination() throws Exception {
+        mvc.perform(post("/api/ebikes/EB-07/moves").with(sofia())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(fleet);
+    }
+
+    @Test
+    void aBikeInUseIsNotMoved() throws Exception {
+        when(fleet.move("EB-07", 3L, 5L)).thenThrow(new EBikeNotAvailableException("EB-07", "cannot be moved while IN_USE"));
+
+        mvc.perform(post("/api/ebikes/EB-07/moves").with(sofia())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"toStationId\":3}"))
+                .andExpect(status().isConflict());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"MANAGER", "COURIER", "TECHNICIAN"})
+    void onlyTheOperatorMovesEBikes(String role) throws Exception {
+        mvc.perform(post("/api/ebikes/EB-07/moves").with(as(role))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"toStationId\":3}"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(fleet);
+    }
+
+    @Test
+    void theOperatorAndTheManagerSeeTheLatestMoves() throws Exception {
+        when(fleet.recentMoves()).thenReturn(List.of(move()));
+
+        for (RequestPostProcessor who : List.of(sofia(), as("MANAGER"))) {
+            mvc.perform(get("/api/ebikes/moves").with(who))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].ebikeCode").value("EB-07"))
+                    .andExpect(jsonPath("$[0].to").value("Cantina do Crasto"));
+        }
+        mvc.perform(get("/api/ebikes/moves").with(as("COURIER"))).andExpect(status().isForbidden());
+    }
 }
