@@ -19,6 +19,7 @@ import TipForm from './TipForm'
 import ProblemForm from './ProblemForm'
 import MenuBrowser from './MenuBrowser'
 import Tabs from './Tabs'
+import { useArrivalNotice } from './useArrivalNotice'
 import { dayHourMinute, euros, suggestDelivery } from './time'
 
 interface Props {
@@ -70,6 +71,7 @@ export default function CustomerPanel({ token }: Props) {
   const [orders, setOrders] = useState<Order[]>([])
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'order' | 'orders'>('order')
+  const arrival = useArrivalNotice(orders)
 
   useEffect(() => {
     let active = true
@@ -278,12 +280,24 @@ export default function CustomerPanel({ token }: Props) {
     <section aria-label="Os meus pedidos" className="panel">
       <h2>Os meus pedidos</h2>
       {orders.length === 0 && <p className="empty">Ainda não tens pedidos.</p>}
+      {arrival.canAsk && orders.length > 0 && (
+        <p className="actions">
+          <button type="button" className="secondary" onClick={() => void arrival.ask()}>
+            Avisar-me quando o estafeta estiver a chegar
+          </button>
+        </p>
+      )}
       {orders.map((o) => (
         <section key={o.id} aria-label={`Pedido ${o.id}`} className="order">
           <div className="ticket-head">
             <strong>#{o.id} · {o.vendorName}</strong>
             <span className={`state state-${o.status.toLowerCase()}`}>{STATUS_LABEL[o.status]}</span>
           </div>
+          {o.courierArriving && (
+            <p className="arriving">
+              <strong>O estafeta está a chegar.</strong> Vai até à entrada com o código de entrega.
+            </p>
+          )}
           <p className="muted">
             {o.lines.map((l) => `${l.quantity}× ${l.productName}`).join(', ')} · {o.location} · {dayHourMinute(o.deliverAt)}
           </p>

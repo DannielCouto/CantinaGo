@@ -202,7 +202,8 @@ public class DispatchSteps {
     @Dado("que o estafeta {string} recolheu o pedido {string} do cliente {string}")
     public void pickedUp(String courier, String name, String customer) {
         orders.put(name, insert("PICKED_UP", userId(courier), "0000", 1.50));
-        jdbc.update("UPDATE orders SET customer_id = ? WHERE id = ?", userId(customer), orders.get(name));
+        jdbc.update("UPDATE orders SET customer_id = ?, picked_up_at = ? WHERE id = ?", userId(customer),
+                Timestamp.from(clock.instant()), orders.get(name));
         current = orders.get(name);
     }
 
@@ -466,6 +467,38 @@ public class DispatchSteps {
     }
 
     /** A Cantina do Crasto order to Edifício 4, in the given state. */
+    /**
+     * SCRUM-39: as if telemetry had reported the bike north of the delivery point right after the pickup,
+     * and the given seconds had passed since.
+     */
+    @E("que a e-bike do estafeta {string} foi vista a {int} m do destino do pedido {string} há {int} segundos")
+    public void bikeSeenNear(String courier, int metres, String name, int secondsAgo) {
+        Map<String, Object> to = jdbc.queryForMap("SELECT latitude, longitude FROM orders WHERE id = ?", orders.get(name));
+        double[] p = Geo.pointAtDistanceNorth(((Number) to.get("latitude")).doubleValue(),
+                ((Number) to.get("longitude")).doubleValue(), metres / 1000.0);
+        int updated = jdbc.update("UPDATE ebikes SET latitude = ?, longitude = ?, last_telemetry_at = ?"
+                        + " WHERE id = (SELECT ebike_id FROM rentals WHERE courier_id = ? AND ended_at IS NULL)",
+                p[0], p[1], Timestamp.from(clock.instant()), userId(courier));
+        assertThat(updated).isEqualTo(1);
+        clock.advance(java.time.Duration.ofSeconds(secondsAgo));
+    }
+
+    @Quando("a cliente {string} consulta o pedido {string}")
+    public void customerReadsOrder(String customer, String name) {
+        api.login(PEOPLE.get(customer));
+        delivery = api.asCurrent(api.client().get().uri("/api/orders/{id}", orders.get(name))).retrieve().body(Api.MAP);
+    }
+
+    @Entao("a cliente vê que o estafeta está a chegar")
+    public void customerSeesArriving() {
+        assertThat(delivery).containsEntry("courierArriving", true);
+    }
+
+    @Entao("a cliente não vê o estafeta a chegar")
+    public void customerDoesNotSeeArriving() {
+        assertThat(delivery).containsEntry("courierArriving", false);
+    }
+
     private long insert(String status, Long courierId, String code, double fee) {
         long vendor = jdbc.queryForObject("SELECT id FROM vendors WHERE name = 'Cantina do Crasto'", Long.class);
         Map<String, Object> product = jdbc.queryForMap(

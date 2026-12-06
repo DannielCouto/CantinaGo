@@ -61,6 +61,10 @@ class DeliveryControllerTest {
     @MockitoBean
     private OrderService orders;
 
+    /** SCRUM-39: needed by OrderController in this slice. */
+    @MockitoBean
+    private pt.ua.cantinago.orders.ArrivalService arrival;
+
     @MockitoBean
     private AccountService accounts;
 

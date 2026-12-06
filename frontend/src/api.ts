@@ -370,6 +370,8 @@ export interface Order {
   problem?: ProblemSummary | null
   /** SCRUM-60: how the customer rated the delivery, if they did. */
   rating?: Rating | null
+  /** SCRUM-39: the courier's e-bike is near the delivery point. */
+  courierArriving?: boolean
 }
 
 export interface Rating {
