@@ -95,6 +95,34 @@ public class FleetAdminSteps {
         assertThat(api.lastStatus().value()).isEqualTo(status);
     }
 
+    /** SCRUM-1130 (US7.13) */
+    @Quando("move a e-bike {string} para a estação {string}")
+    public void moves(String code, String station) {
+        long stationId = jdbc.queryForObject("SELECT id FROM stations WHERE name = ?", Long.class, station);
+        post("/api/ebikes/" + code + "/moves", Map.of("toStationId", stationId));
+    }
+
+    @Quando("move para a estação {string} uma e-bike disponível de outra estação")
+    public void movesAnyTo(String station) {
+        String code = jdbc.queryForObject("SELECT b.code FROM ebikes b JOIN stations s ON s.id = b.station_id"
+                + " WHERE s.name <> ? AND b.status = 'AVAILABLE' ORDER BY b.code LIMIT 1", String.class, station);
+        moves(code, station);
+    }
+
+    @Entao("a e-bike {string} está na estação {string} e continua {string}")
+    public void isAt(String code, String station, String status) {
+        Map<String, Object> bike = jdbc.queryForMap(
+                "SELECT s.name, b.status FROM ebikes b JOIN stations s ON s.id = b.station_id WHERE b.code = ?", code);
+        assertThat(bike).containsEntry("name", station).containsEntry("status", FleetSteps.STATUS.get(status).name());
+    }
+
+    @Entao("o registo de redistribuições mostra a e-bike {string} da {string} para a {string}")
+    public void logShows(String code, String from, String to) {
+        List<Map<String, Object>> log = api.asCurrent(api.client().get().uri("/api/ebikes/moves")).retrieve().body(LIST);
+        assertThat(log).isNotEmpty();
+        assertThat(log.get(0)).containsEntry("ebikeCode", code).containsEntry("from", from).containsEntry("to", to);
+    }
+
     private void post(String uri, Object body) {
         var spec = api.client().post().uri(uri);
         if (body != null) {

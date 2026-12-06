@@ -1,5 +1,6 @@
 package pt.ua.cantinago.fleet;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 import pt.ua.cantinago.fleet.domain.EBike;
+import pt.ua.cantinago.fleet.domain.EBikeMove;
+import pt.ua.cantinago.fleet.domain.EBikeMoveRepository;
 import pt.ua.cantinago.fleet.domain.EBikeRepository;
 import pt.ua.cantinago.fleet.domain.EBikeStatus;
 import pt.ua.cantinago.fleet.domain.EBikeType;
@@ -27,13 +30,17 @@ public class FleetService {
     private final EBikeRepository ebikes;
     private final UsageRulesService rules;
     private final ApplicationEventPublisher events;
+    private final EBikeMoveRepository moves;
+    private final Clock clock;
 
     public FleetService(StationRepository stations, EBikeRepository ebikes, UsageRulesService rules,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, EBikeMoveRepository moves, Clock clock) {
         this.stations = stations;
         this.ebikes = ebikes;
         this.rules = rules;
         this.events = events;
+        this.moves = moves;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -192,6 +199,24 @@ public class FleetService {
     @Transactional
     public void restoreToService(long ebikeId) {
         ebikes.findByIdForUpdate(ebikeId).ifPresent(EBike::restoreToService);
+    }
+
+    /**
+     * SCRUM-1130 (US7.13): the operator takes a docked e-bike to another station with a free dock
+     * (BR3), and the move is recorded.
+     */
+    @Transactional
+    public EBikeMove move(String code, long toStationId, long operatorId) {
+        EBike bike = lock(code);
+        Station to = lockWithRoom(toStationId);
+        Station from = bike.moveTo(to);
+        return moves.save(new EBikeMove(bike, from, to, clock.instant(), operatorId));
+    }
+
+    /** SCRUM-1130: the latest moves, newest first. */
+    @Transactional(readOnly = true)
+    public List<EBikeMove> recentMoves() {
+        return moves.findTop20ByOrderByMovedAtDescIdDesc();
     }
 
     private EBike lock(String code) {

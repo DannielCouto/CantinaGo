@@ -270,6 +270,22 @@ export function registerEBike(token: string, code: string, type: EBikeType, stat
   return request<FleetEBike>('/api/ebikes', { method: 'POST', token, body: { code, type, stationId } })
 }
 
+/** SCRUM-1130 (US7.13): an e-bike taken from one station to another, with the names of the time. */
+export interface EBikeMove {
+  ebikeCode: string
+  from: string
+  to: string
+  movedAt: string
+}
+
+export function fetchMoves(token: string): Promise<EBikeMove[]> {
+  return request<EBikeMove[]>('/api/ebikes/moves', { token })
+}
+
+export function moveEBike(token: string, code: string, toStationId: number): Promise<EBikeMove> {
+  return request<EBikeMove>(path`/api/ebikes/${code}/moves`, { method: 'POST', token, body: { toStationId } })
+}
+
 export function changeLifecycle(
   token: string,
   code: string,
