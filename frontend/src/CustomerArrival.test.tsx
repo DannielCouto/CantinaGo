@@ -42,7 +42,9 @@ function mockApi(orders: () => unknown[]) {
 /** A stand-in for the browser's Notification API, which jsdom does not have. */
 function stubNotifications(permission: NotificationPermission) {
   const shown: { title: string; body?: string }[] = []
+  const instances: { onclick: (() => void) | null }[] = []
   class FakeNotification {
+    onclick: (() => void) | null = null
     static permission = permission
     static requestPermission = vi.fn(async () => {
       FakeNotification.permission = 'granted'
@@ -50,10 +52,11 @@ function stubNotifications(permission: NotificationPermission) {
     })
     constructor(title: string, options?: NotificationOptions) {
       shown.push({ title, body: options?.body })
+      instances.push(this)
     }
   }
   vi.stubGlobal('Notification', FakeNotification)
-  return { shown, requestPermission: FakeNotification.requestPermission }
+  return { shown, instances, requestPermission: FakeNotification.requestPermission }
 }
 
 afterEach(() => {
@@ -93,7 +96,8 @@ describe('Arrival notice (SCRUM-39)', () => {
 
   it('notifies once when the courier starts arriving, even on another tab', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const { shown } = stubNotifications('granted')
+    const { shown, instances } = stubNotifications('granted')
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => undefined)
     let arriving = false
     mockApi(() => [{ ...pickedUp, courierArriving: arriving }])
 
@@ -112,6 +116,8 @@ describe('Arrival notice (SCRUM-39)', () => {
     })
 
     expect(shown).toEqual([{ title: 'O estafeta está a chegar', body: 'Pedido #101 · Cantina do Crasto' }])
+    instances[0].onclick?.()
+    expect(focus).toHaveBeenCalled()
   })
 
   it('asks for permission only when the customer chooses to', async () => {

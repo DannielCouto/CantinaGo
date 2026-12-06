@@ -20,7 +20,12 @@ export function useArrivalNotice(orders: Order[]) {
       if (!o.courierArriving || notified.current.has(o.id)) continue
       notified.current.add(o.id)
       if (api?.permission === 'granted') {
-        new api('O estafeta está a chegar', { body: `Pedido #${o.id} · ${o.vendorName}`, tag: `arriving-${o.id}` })
+        const notice = new api('O estafeta está a chegar', {
+          body: `Pedido #${o.id} · ${o.vendorName}`,
+          tag: `arriving-${o.id}`,
+        })
+        // Clicking it brings the order back on screen.
+        notice.onclick = () => window.focus()
       }
     }
   }, [orders])
