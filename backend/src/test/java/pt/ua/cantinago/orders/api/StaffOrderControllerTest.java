@@ -38,6 +38,10 @@ class StaffOrderControllerTest {
     @MockitoBean
     private OrderService orders;
 
+    /** SCRUM-39: needed by OrderController in this slice. */
+    @MockitoBean
+    private pt.ua.cantinago.orders.ArrivalService arrival;
+
     private static RequestPostProcessor fernanda() {
         return jwt().jwt(j -> j.subject("9")).authorities(new SimpleGrantedAuthority("ROLE_STAFF"));
     }
@@ -112,5 +116,40 @@ class StaffOrderControllerTest {
         mvc.perform(post("/api/orders/101/cancel")
                         .with(jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
                 .andExpect(status().isConflict());
+    }
+
+    /** SCRUM-64 */
+    @Test
+    void staffSeesTheTopDishes() throws Exception {
+        when(orders.topDishes(9L, 2L, 30)).thenReturn(
+                List.of(new pt.ua.cantinago.orders.domain.TopDishes.DishCount(20L, "Francesinha", 12, 9)));
+
+        mvc.perform(get("/api/vendors/2/top-dishes").param("days", "30").with(fernanda()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Francesinha"))
+                .andExpect(jsonPath("$[0].quantity").value(12))
+                .andExpect(jsonPath("$[0].orders").value(9));
+    }
+
+    @Test
+    void theTopDishesDefaultToTheLastWeek() throws Exception {
+        when(orders.topDishes(9L, 2L, 7)).thenReturn(List.of());
+
+        mvc.perform(get("/api/vendors/2/top-dishes").with(fernanda())).andExpect(status().isOk());
+        org.mockito.Mockito.verify(orders).topDishes(9L, 2L, 7);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "91"})
+    void fromOneTo90Days(String days) throws Exception {
+        mvc.perform(get("/api/vendors/2/top-dishes").param("days", days).with(fernanda()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void customersDoNotSeeTheTopDishes() throws Exception {
+        mvc.perform(get("/api/vendors/2/top-dishes")
+                        .with(jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isForbidden());
     }
 }

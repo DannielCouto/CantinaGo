@@ -3,6 +3,7 @@ package pt.ua.cantinago.orders.domain;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -33,6 +34,10 @@ public class Building {
     @Column(name = "room")
     private List<String> rooms = new ArrayList<>();
 
+    /** SCRUM-52: null when not known. */
+    @Embedded
+    private Entrance entrance;
+
     protected Building() {
         // JPA
     }
@@ -62,6 +67,10 @@ public class Building {
 
     public double getLongitude() {
         return longitude;
+    }
+
+    public Entrance getEntrance() {
+        return entrance;
     }
 
     public List<String> getRooms() {

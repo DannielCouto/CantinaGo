@@ -61,8 +61,15 @@ class DeliveryControllerTest {
     @MockitoBean
     private OrderService orders;
 
+    /** SCRUM-39: needed by OrderController in this slice. */
+    @MockitoBean
+    private pt.ua.cantinago.orders.ArrivalService arrival;
+
     @MockitoBean
     private AccountService accounts;
+
+    @MockitoBean
+    private pt.ua.cantinago.orders.DirectionsService directions;
 
     private static RequestPostProcessor tiago() {
         return jwt().jwt(j -> j.subject("6")).authorities(new SimpleGrantedAuthority("ROLE_COURIER"));
@@ -84,7 +91,21 @@ class DeliveryControllerTest {
                 .andExpect(jsonPath("$.orderId").value(101))
                 .andExpect(jsonPath("$.vendorName").value("Cantina do Crasto"))
                 .andExpect(jsonPath("$.fee").value(1.50))
-                .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"));
+                .andExpect(jsonPath("$.expiresAt").value("2026-11-24T12:01:00Z"))
+                .andExpect(jsonPath("$.groupsWith").doesNotExist());
+    }
+
+    /** SCRUM-48: the offer says which accepted order it goes with in one trip. */
+    @Test
+    void anOfferForTheSameDestinationSaysWhichOrderItJoins() throws Exception {
+        Order o = order(OrderStatus.READY);
+        when(dispatch.offer(6L)).thenReturn(Optional.of(Proposal.of(101L, 6L, OrderFixtures.T, Duration.ofSeconds(60))));
+        when(dispatch.order(101L)).thenReturn(o);
+        when(dispatch.groupedWith(6L, o)).thenReturn(Optional.of(100L));
+
+        mvc.perform(post("/api/deliveries/offer").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupsWith").value(100));
     }
 
     /** US4.2 */
@@ -270,5 +291,21 @@ class DeliveryControllerTest {
     @Test
     void availabilityWithoutTokenIs401() throws Exception {
         mvc.perform(get("/api/couriers/me/availability")).andExpect(status().isUnauthorized());
+    }
+
+    /** SCRUM-52: each order in hand says where to ride to and how to find the entrance. */
+    @Test
+    void ordersInHandCarryTheDirectionsToTheEntrance() throws Exception {
+        Order o = order(OrderStatus.READY);
+        o.assign(6L, OrderFixtures.T);
+        when(dispatch.carrying(6L)).thenReturn(List.of(o));
+        when(directions.to(o)).thenReturn(new pt.ua.cantinago.orders.domain.Directions(40.6331, -8.6594,
+                "Porta principal, junto ao parque de bicicletas"));
+
+        mvc.perform(get("/api/deliveries").with(tiago()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].directions.latitude").value(40.6331))
+                .andExpect(jsonPath("$[0].directions.longitude").value(-8.6594))
+                .andExpect(jsonPath("$[0].directions.note").value("Porta principal, junto ao parque de bicicletas"));
     }
 }

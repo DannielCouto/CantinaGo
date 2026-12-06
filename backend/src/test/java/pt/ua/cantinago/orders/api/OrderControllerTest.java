@@ -58,6 +58,9 @@ class OrderControllerTest {
     @MockitoBean
     private OrderService orders;
 
+    @MockitoBean
+    private pt.ua.cantinago.orders.ArrivalService arrival;
+
     private static RequestPostProcessor ines() {
         return jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }
@@ -137,6 +140,24 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.lines[0].productName").value("Francesinha"));
     }
 
+    /** SCRUM-39: the order and the list both say when the courier is about to arrive. */
+    @Test
+    void theCustomerSeesTheCourierArriving() throws Exception {
+        pt.ua.cantinago.orders.domain.Order arriving = order();
+        pt.ua.cantinago.orders.domain.Order other = order();
+        when(orders.mine(7L, 101L)).thenReturn(arriving);
+        when(orders.myOrders(7L)).thenReturn(List.of(arriving, other));
+        when(arrival.isArriving(arriving)).thenReturn(true);
+
+        mvc.perform(get("/api/orders/101").with(ines()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courierArriving").value(true));
+        mvc.perform(get("/api/orders").with(ines()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].courierArriving").value(true))
+                .andExpect(jsonPath("$[1].courierArriving").value(false));
+    }
+
     /** US8.1 */
     @Test
     void buildingsWithRooms() throws Exception {
@@ -170,5 +191,27 @@ class OrderControllerTest {
                         .content("{\"stars\":4,\"comment\":\"" + "x".repeat(301) + "\"}"))
                 .andExpect(status().isBadRequest());
         verify(orders, never()).rate(anyLong(), anyLong(), anyInt(), any());
+    }
+
+    /** SCRUM-58: a tip on a delivered order. */
+    @Test
+    void aCustomerTipsTheCourier() throws Exception {
+        Order o = OrderFixtures.order(OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(o, "id", 101L);
+        o.tip(new BigDecimal("1.00"));
+        when(orders.tip(7L, 101L, new BigDecimal("1.00"))).thenReturn(o);
+
+        mvc.perform(post("/api/orders/101/tip").with(ines()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":1.00}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tip").value(1.00))
+                .andExpect(jsonPath("$.total").value(7.00));
+    }
+
+    @Test
+    void aTipNeedsAnAmount() throws Exception {
+        mvc.perform(post("/api/orders/101/tip").with(ines()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        verify(orders, never()).tip(anyLong(), anyLong(), any());
     }
 }

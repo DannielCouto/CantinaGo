@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +24,11 @@ import pt.ua.cantinago.orders.domain.Geo;
 /** US6.1, US4.3, US3.7, US9.1: named orders (P-101...) are created in the state each scenario needs. */
 public class DispatchSteps {
 
+    private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+
     private static final Map<String, String> PEOPLE = Map.of(
             "Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test", "Inês", "ines@ua.test", "Rui", "rui@ua.test",
-            "Sofia", "sofia@ua.test");
+            "Sofia", "sofia@ua.test", "Marta", "marta@ua.test");
     private static final Map<String, String> BIKE_OF_TYPE = Map.of("normal", "EB-07", "carga", "EB-11");
     private static final Map<String, String> STATUS = Map.of(
             "pronto", "READY", "atribuído", "ASSIGNED", "recolhido", "PICKED_UP", "entregue", "DELIVERED",
@@ -44,6 +48,7 @@ public class DispatchSteps {
     private BigDecimal earningsBefore;
     private List<Map<String, Object>> deliveries;
     private Map<String, Object> delivery;
+    private final Map<String, String> oldPickupTokens = new HashMap<>();
 
     @Dado("que o pedido {string} está pronto")
     public void orderReady(String name) {
@@ -202,7 +207,8 @@ public class DispatchSteps {
     @Dado("que o estafeta {string} recolheu o pedido {string} do cliente {string}")
     public void pickedUp(String courier, String name, String customer) {
         orders.put(name, insert("PICKED_UP", userId(courier), "0000", 1.50));
-        jdbc.update("UPDATE orders SET customer_id = ? WHERE id = ?", userId(customer), orders.get(name));
+        jdbc.update("UPDATE orders SET customer_id = ?, picked_up_at = ? WHERE id = ?", userId(customer),
+                Timestamp.from(clock.instant()), orders.get(name));
         current = orders.get(name);
     }
 
@@ -394,6 +400,150 @@ public class DispatchSteps {
         assertThat(e.get("averageRating")).isNotNull();
     }
 
+    @Dado("que o estafeta {string} recolheu o pedido {string} para uma morada")
+    public void pickedUpAddress(String courier, String name) {
+        long id = insertAt("Cantina do Crasto", 40.6400, -8.6500, clock.instant());
+        jdbc.update("UPDATE orders SET status = 'PICKED_UP', courier_id = ? WHERE id = ?", userId(courier), id);
+        orders.put(name, id);
+    }
+
+    @Entao("a entrega do pedido {string} leva à entrada do {string}: {string}")
+    public void leadsToEntrance(String name, String building, String note) {
+        Map<String, Object> b = jdbc.queryForMap(
+                "SELECT latitude, longitude, entrance_latitude, entrance_longitude FROM buildings WHERE name = ?", building);
+        Map<String, Object> directions = directionsOf(name);
+        assertThat(directions).containsEntry("note", note);
+        assertThat(((Number) directions.get("latitude")).doubleValue())
+                .isEqualTo(((Number) b.get("entrance_latitude")).doubleValue())
+                .isNotEqualTo(((Number) b.get("latitude")).doubleValue());
+        assertThat(((Number) directions.get("longitude")).doubleValue())
+                .isEqualTo(((Number) b.get("entrance_longitude")).doubleValue());
+    }
+
+    @Entao("a entrega do pedido {string} leva à morada, sem nota de entrada")
+    public void leadsToAddress(String name) {
+        Map<String, Object> directions = directionsOf(name);
+        assertThat(directions.get("note")).isNull();
+        assertThat(((Number) directions.get("latitude")).doubleValue()).isEqualTo(40.6400);
+        assertThat(((Number) directions.get("longitude")).doubleValue()).isEqualTo(-8.6500);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> directionsOf(String name) {
+        return deliveries.stream()
+                .filter(d -> ((Number) d.get("id")).longValue() == orders.get(name))
+                .findFirst()
+                .map(d -> (Map<String, Object>) d.get("directions"))
+                .orElseThrow(() -> new AssertionError("Order " + name + " is not in the courier's deliveries"));
+    }
+
+    @Dado("que o pedido {string} está pronto para o edifício {int} às {int}:{int}")
+    public void readyForBuilding(String name, int building, int hour, int minute) {
+        long id = insert("READY", null, "4821", 1.50);
+        Map<String, Object> b = jdbc.queryForMap(
+                "SELECT id, name, latitude, longitude FROM buildings WHERE name LIKE ?", "Edifício " + building + " —%");
+        Instant at = LocalDate.ofInstant(clock.instant(), LISBON).atTime(hour, minute).atZone(LISBON).toInstant();
+        jdbc.update("UPDATE orders SET building_id = ?, building_name = ?, latitude = ?, longitude = ?, deliver_at = ?"
+                + " WHERE id = ?", b.get("id"), b.get("name"), b.get("latitude"), b.get("longitude"),
+                Timestamp.from(at), id);
+        orders.put(name, id);
+    }
+
+    @E("o estafeta {string} aceitou o pedido {string} que lhe foi proposto")
+    public void acceptsProposed(String courier, String name) {
+        isOffered(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Dado("que o estafeta {string} aceitou o pedido {string}")
+    public void acceptedThroughDispatch(String courier, String name) {
+        proposed(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @E("que o estafeta {string} tem a e-bike {string} em uso e está disponível")
+    public void hasBike(String courier, String code) {
+        unlock(courier, code);
+    }
+
+    @Quando("a gestora {string} devolve o pedido {string} à fila")
+    @Quando("a operadora {string} devolve o pedido {string} à fila")
+    public void releases(String who, String name) {
+        oldPickupTokens.put(name, pickupToken(name));
+        api.login(PEOPLE.get(who));
+        post("/api/assistance/orders/{id}/release", orders.get(name), null);
+    }
+
+    @Entao("a reatribuição é recusada com o estado {int}")
+    public void releaseRefused(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @E("o estafeta {string} já não tem o pedido {string} em mãos")
+    public void noLongerCarries(String courier, String name) {
+        listsDeliveries(courier);
+        assertThat(deliveries).noneMatch(d -> ((Number) d.get("id")).longValue() == orders.get(name));
+    }
+
+    @E("o estafeta {string} aceita o pedido {string}")
+    public void accepts(String courier, String name) {
+        isOffered(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Dado("que o staff entregou o pedido {string} ao estafeta {string}")
+    public void handedOver(String name, String courier) {
+        jdbc.update("UPDATE orders SET status = 'PICKED_UP', picked_up_at = ? WHERE id = ? AND courier_id = ?",
+                Timestamp.from(clock.instant()), orders.get(name), userId(courier));
+        assertThat(status(name)).isEqualTo("PICKED_UP");
+    }
+
+    @Entao("é proposto ao estafeta {string} o pedido {string}, na mesma viagem que o pedido {string}")
+    public void offeredInTheSameTrip(String courier, String name, String with) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> offer = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().body(Api.MAP);
+        assertThat(((Number) offer.get("orderId")).longValue()).isEqualTo(orders.get(name));
+        assertThat(((Number) offer.get("groupsWith")).longValue()).isEqualTo(orders.get(with));
+    }
+
+    @Entao("o QR que o estafeta {string} tinha para o pedido {string} é recusado")
+    public void oldQrRefused(String courier, String name) {
+        post("/api/orders/{id}/pickup", orders.get(name), Map.of("token", oldPickupTokens.get(name)));
+        assertThat(api.lastStatus().is4xxClientError()).isTrue();
+    }
+
+    private String pickupToken(String name) {
+        return jdbc.queryForObject("SELECT pickup_token FROM orders WHERE id = ?", String.class, orders.get(name));
+    }
+
+    @Dado("que a cliente {string} deu {word} € de gorjeta ao estafeta")
+    public void tipped(String customer, String amount) {
+        tips(customer, amount);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Quando("a cliente {string} dá {word} € de gorjeta ao estafeta")
+    public void tips(String customer, String amount) {
+        api.login(PEOPLE.get(customer));
+        post("/api/orders/{id}/tip", current, Map.of("amount", new BigDecimal(amount)));
+    }
+
+    @Entao("a gorjeta responde com o estado {int}")
+    public void tipAnswered(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @Entao("foi cobrada uma gorjeta de {word} € no gateway de pagamento")
+    public void tipCharged(String amount) {
+        assertThat(jdbc.queryForObject(
+                "SELECT amount FROM charges WHERE order_id = ? AND type = 'TIP' AND status = 'ACCEPTED'",
+                BigDecimal.class, current)).isEqualByComparingTo(amount);
+    }
+
     private BigDecimal earnings(String courier) {
         api.login(PEOPLE.get(courier));
         Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
@@ -442,6 +592,38 @@ public class DispatchSteps {
     }
 
     /** A Cantina do Crasto order to Edifício 4, in the given state. */
+    /**
+     * SCRUM-39: as if telemetry had reported the bike north of the delivery point right after the pickup,
+     * and the given seconds had passed since.
+     */
+    @E("que a e-bike do estafeta {string} foi vista a {int} m do destino do pedido {string} há {int} segundos")
+    public void bikeSeenNear(String courier, int metres, String name, int secondsAgo) {
+        Map<String, Object> to = jdbc.queryForMap("SELECT latitude, longitude FROM orders WHERE id = ?", orders.get(name));
+        double[] p = Geo.pointAtDistanceNorth(((Number) to.get("latitude")).doubleValue(),
+                ((Number) to.get("longitude")).doubleValue(), metres / 1000.0);
+        int updated = jdbc.update("UPDATE ebikes SET latitude = ?, longitude = ?, last_telemetry_at = ?"
+                        + " WHERE id = (SELECT ebike_id FROM rentals WHERE courier_id = ? AND ended_at IS NULL)",
+                p[0], p[1], Timestamp.from(clock.instant()), userId(courier));
+        assertThat(updated).isEqualTo(1);
+        clock.advance(java.time.Duration.ofSeconds(secondsAgo));
+    }
+
+    @Quando("a cliente {string} consulta o pedido {string}")
+    public void customerReadsOrder(String customer, String name) {
+        api.login(PEOPLE.get(customer));
+        delivery = api.asCurrent(api.client().get().uri("/api/orders/{id}", orders.get(name))).retrieve().body(Api.MAP);
+    }
+
+    @Entao("a cliente vê que o estafeta está a chegar")
+    public void customerSeesArriving() {
+        assertThat(delivery).containsEntry("courierArriving", true);
+    }
+
+    @Entao("a cliente não vê o estafeta a chegar")
+    public void customerDoesNotSeeArriving() {
+        assertThat(delivery).containsEntry("courierArriving", false);
+    }
+
     private long insert(String status, Long courierId, String code, double fee) {
         long vendor = jdbc.queryForObject("SELECT id FROM vendors WHERE name = 'Cantina do Crasto'", Long.class);
         Map<String, Object> product = jdbc.queryForMap(

@@ -1,5 +1,6 @@
 package pt.ua.cantinago.catalog.api;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -129,5 +130,40 @@ class VendorControllerTest {
     @Test
     void myPointsOfSaleNeedAuthentication() throws Exception {
         mvc.perform(get("/api/vendors/mine")).andExpect(status().isUnauthorized());
+    }
+
+    /** US2.3 */
+    @Test
+    void staffSetTheOrderingHours() throws Exception {
+        crasto.setOrderWindows(List.of(new ServiceWindow(LocalTime.of(12, 0), LocalTime.of(13, 30))));
+        when(catalog.setOrderWindows(9L, 2L, List.of(new ServiceWindow(LocalTime.of(12, 0), LocalTime.of(13, 30)))))
+                .thenReturn(crasto);
+
+        mvc.perform(put("/api/vendors/2/order-hours")
+                        .with(jwt().jwt(j -> j.subject("9")).authorities(new SimpleGrantedAuthority("ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windows\":[{\"opensAt\":\"12:00\",\"closesAt\":\"13:30\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.windows[0].opensAt").value("11:30:00"))
+                .andExpect(jsonPath("$.orderWindows[0].opensAt").value("12:00:00"))
+                .andExpect(jsonPath("$.orderWindows[0].closesAt").value("13:30:00"));
+    }
+
+    @Test
+    void aWindowNeedsBothEnds() throws Exception {
+        mvc.perform(put("/api/vendors/2/order-hours")
+                        .with(jwt().jwt(j -> j.subject("9")).authorities(new SimpleGrantedAuthority("ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"windows\":[{\"opensAt\":\"12:00\"}]}"))
+                .andExpect(status().isBadRequest());
+        verify(catalog, never()).setOrderWindows(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void customersDoNotSetOrderingHours() throws Exception {
+        mvc.perform(put("/api/vendors/2/order-hours")
+                        .with(jwt().jwt(j -> j.subject("7")).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"windows\":[]}"))
+                .andExpect(status().isForbidden());
+        verify(catalog, never()).setOrderWindows(anyLong(), anyLong(), any());
     }
 }
