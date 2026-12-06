@@ -82,6 +82,28 @@ describe('DeliveriesPanel (US6.1, US3.7)', () => {
     expect(await screen.findByRole('img', { name: 'QR de recolha do pedido 101' })).toBeInTheDocument()
   })
 
+  it('says when an offer goes in the same trip as an order in hand (SCRUM-48)', async () => {
+    mockApi({ ...base, 'POST /api/deliveries/offer': () => Response.json({ ...offer, orderId: 102, groupsWith: 101 }) })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+    const card = await screen.findByRole('region', { name: 'Proposta' })
+
+    expect(card).toHaveTextContent('Mesmo destino que o pedido #101: leva os dois na mesma viagem.')
+  })
+
+  it('says nothing about grouping for an offer on its own', async () => {
+    mockApi({ ...base, 'POST /api/deliveries/offer': () => Response.json({ ...offer, groupsWith: null }) })
+    const user = userEvent.setup()
+
+    render(<DeliveriesPanel token="t" />)
+    await user.click(await screen.findByRole('button', { name: 'Procurar pedido' }))
+    const card = await screen.findByRole('region', { name: 'Proposta' })
+
+    expect(card).not.toHaveTextContent('Mesmo destino')
+  })
+
   it('keeps a taken order when an older list request answers after the accept', async () => {
     let answerFirstList: () => void = () => {}
     const firstListHeld = new Promise<void>((resolve) => (answerFirstList = resolve))

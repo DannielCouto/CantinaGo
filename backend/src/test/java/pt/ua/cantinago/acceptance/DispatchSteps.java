@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,8 @@ import pt.ua.cantinago.orders.domain.Geo;
 
 /** US6.1, US4.3, US3.7, US9.1: named orders (P-101...) are created in the state each scenario needs. */
 public class DispatchSteps {
+
+    private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
     private static final Map<String, String> PEOPLE = Map.of(
             "Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test", "Inês", "ines@ua.test", "Rui", "rui@ua.test",
@@ -396,6 +400,25 @@ public class DispatchSteps {
         assertThat(e.get("averageRating")).isNotNull();
     }
 
+    @Dado("que o pedido {string} está pronto para o edifício {int} às {int}:{int}")
+    public void readyForBuilding(String name, int building, int hour, int minute) {
+        long id = insert("READY", null, "4821", 1.50);
+        Map<String, Object> b = jdbc.queryForMap(
+                "SELECT id, name, latitude, longitude FROM buildings WHERE name LIKE ?", "Edifício " + building + " —%");
+        Instant at = LocalDate.ofInstant(clock.instant(), LISBON).atTime(hour, minute).atZone(LISBON).toInstant();
+        jdbc.update("UPDATE orders SET building_id = ?, building_name = ?, latitude = ?, longitude = ?, deliver_at = ?"
+                + " WHERE id = ?", b.get("id"), b.get("name"), b.get("latitude"), b.get("longitude"),
+                Timestamp.from(at), id);
+        orders.put(name, id);
+    }
+
+    @E("o estafeta {string} aceitou o pedido {string} que lhe foi proposto")
+    public void acceptsProposed(String courier, String name) {
+        isOffered(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
     @Dado("que o estafeta {string} aceitou o pedido {string}")
     public void acceptedThroughDispatch(String courier, String name) {
         proposed(name, courier);
@@ -432,6 +455,22 @@ public class DispatchSteps {
         isOffered(name, courier);
         post("/api/deliveries/{id}/accept", orders.get(name), null);
         assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Dado("que o staff entregou o pedido {string} ao estafeta {string}")
+    public void handedOver(String name, String courier) {
+        jdbc.update("UPDATE orders SET status = 'PICKED_UP', picked_up_at = ? WHERE id = ? AND courier_id = ?",
+                Timestamp.from(clock.instant()), orders.get(name), userId(courier));
+        assertThat(status(name)).isEqualTo("PICKED_UP");
+    }
+
+    @Entao("é proposto ao estafeta {string} o pedido {string}, na mesma viagem que o pedido {string}")
+    public void offeredInTheSameTrip(String courier, String name, String with) {
+        api.login(PEOPLE.get(courier));
+        Map<String, Object> offer = api.asCurrent(api.client().post().uri("/api/deliveries/offer"))
+                .retrieve().body(Api.MAP);
+        assertThat(((Number) offer.get("orderId")).longValue()).isEqualTo(orders.get(name));
+        assertThat(((Number) offer.get("groupsWith")).longValue()).isEqualTo(orders.get(with));
     }
 
     @Entao("o QR que o estafeta {string} tinha para o pedido {string} é recusado")
