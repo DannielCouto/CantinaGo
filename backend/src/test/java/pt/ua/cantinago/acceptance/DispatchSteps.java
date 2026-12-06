@@ -24,7 +24,7 @@ public class DispatchSteps {
 
     private static final Map<String, String> PEOPLE = Map.of(
             "Tiago", "tiago@ua.test", "Estafeta 2", "estafeta2@ua.test", "Inês", "ines@ua.test", "Rui", "rui@ua.test",
-            "Sofia", "sofia@ua.test");
+            "Sofia", "sofia@ua.test", "Marta", "marta@ua.test");
     private static final Map<String, String> BIKE_OF_TYPE = Map.of("normal", "EB-07", "carga", "EB-11");
     private static final Map<String, String> STATUS = Map.of(
             "pronto", "READY", "atribuído", "ASSIGNED", "recolhido", "PICKED_UP", "entregue", "DELIVERED",
@@ -44,6 +44,7 @@ public class DispatchSteps {
     private BigDecimal earningsBefore;
     private List<Map<String, Object>> deliveries;
     private Map<String, Object> delivery;
+    private final Map<String, String> oldPickupTokens = new HashMap<>();
 
     @Dado("que o pedido {string} está pronto")
     public void orderReady(String name) {
@@ -392,6 +393,54 @@ public class DispatchSteps {
         Map<String, Object> e = api.asCurrent(api.client().get().uri("/api/earnings")).retrieve().body(Api.MAP);
         assertThat(((Number) e.get("ratings")).intValue()).isPositive();
         assertThat(e.get("averageRating")).isNotNull();
+    }
+
+    @Dado("que o estafeta {string} aceitou o pedido {string}")
+    public void acceptedThroughDispatch(String courier, String name) {
+        proposed(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @E("que o estafeta {string} tem a e-bike {string} em uso e está disponível")
+    public void hasBike(String courier, String code) {
+        unlock(courier, code);
+    }
+
+    @Quando("a gestora {string} devolve o pedido {string} à fila")
+    @Quando("a operadora {string} devolve o pedido {string} à fila")
+    public void releases(String who, String name) {
+        oldPickupTokens.put(name, pickupToken(name));
+        api.login(PEOPLE.get(who));
+        post("/api/assistance/orders/{id}/release", orders.get(name), null);
+    }
+
+    @Entao("a reatribuição é recusada com o estado {int}")
+    public void releaseRefused(int status) {
+        assertThat(api.lastStatus().value()).isEqualTo(status);
+    }
+
+    @E("o estafeta {string} já não tem o pedido {string} em mãos")
+    public void noLongerCarries(String courier, String name) {
+        listsDeliveries(courier);
+        assertThat(deliveries).noneMatch(d -> ((Number) d.get("id")).longValue() == orders.get(name));
+    }
+
+    @E("o estafeta {string} aceita o pedido {string}")
+    public void accepts(String courier, String name) {
+        isOffered(name, courier);
+        post("/api/deliveries/{id}/accept", orders.get(name), null);
+        assertThat(api.lastStatus().value()).isEqualTo(200);
+    }
+
+    @Entao("o QR que o estafeta {string} tinha para o pedido {string} é recusado")
+    public void oldQrRefused(String courier, String name) {
+        post("/api/orders/{id}/pickup", orders.get(name), Map.of("token", oldPickupTokens.get(name)));
+        assertThat(api.lastStatus().is4xxClientError()).isTrue();
+    }
+
+    private String pickupToken(String name) {
+        return jdbc.queryForObject("SELECT pickup_token FROM orders WHERE id = ?", String.class, orders.get(name));
     }
 
     private BigDecimal earnings(String courier) {

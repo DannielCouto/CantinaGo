@@ -651,6 +651,11 @@ export function cancelAssisted(token: string, orderId: number, reason: string): 
   return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/cancel`, { method: 'POST', token, body: { reason } })
 }
 
+/** SCRUM-50: the manager puts an order back in the queue, before pickup, for another courier. */
+export function releaseAssisted(token: string, orderId: number): Promise<AssistedOrder> {
+  return request<AssistedOrder>(path`/api/assistance/orders/${orderId}/release`, { method: 'POST', token })
+}
+
 export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
 
 /** US5.2: a stretch of weekly free time, times as `HH:mm`. */

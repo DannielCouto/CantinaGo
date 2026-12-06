@@ -179,6 +179,20 @@ public class Order {
         incident = new Incident(kind, description, at);
     }
 
+    /**
+     * SCRUM-50: the manager takes the order back from a courier who can no longer deliver it, before
+     * pickup: assigned → ready. A new pickup QR means the first courier's no longer works, and their
+     * incident does not follow the order to the next courier.
+     */
+    public void release(String newPickupToken) {
+        require(OrderStatus.ASSIGNED);
+        courierId = null;
+        assignedAt = null;
+        incident = null;
+        pickupToken = newPickupToken;
+        status = OrderStatus.READY;
+    }
+
     /** SCRUM-62: picked up → delivered without the customer's code. */
     public void confirmByAssistance(long operator, String reason, Instant at) {
         require(OrderStatus.PICKED_UP);
