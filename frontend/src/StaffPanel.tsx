@@ -11,6 +11,7 @@ import {
   type Vendor,
 } from './api'
 import QrReader from './QrReader'
+import TopDishesCard from './TopDishesCard'
 import { dayHourMinute, euros } from './time'
 
 const REFRESH_MS = 5000
@@ -174,6 +175,8 @@ export default function StaffPanel({ token }: Props) {
           </li>
         ))}
       </ul>
+
+      {vendor && <TopDishesCard key={vendor.id} token={token} vendorId={vendor.id} />}
     </section>
   )
 }

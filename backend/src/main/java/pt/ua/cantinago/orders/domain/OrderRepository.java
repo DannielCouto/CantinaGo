@@ -49,4 +49,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     /** US11.1: orders created in {@code [from, to)} that are now in {@code status}. */
     long countByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(OrderStatus status, Instant from, Instant to);
+
+    /** SCRUM-64: a point of sale's orders in some states, due in [from, to). */
+    List<Order> findByVendorIdAndStatusInAndDeliverAtGreaterThanEqualAndDeliverAtLessThan(long vendorId,
+            List<OrderStatus> statuses, Instant from, Instant to);
 }

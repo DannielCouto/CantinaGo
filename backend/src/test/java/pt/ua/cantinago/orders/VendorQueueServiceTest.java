@@ -151,4 +151,22 @@ class VendorQueueServiceTest {
         assertThatThrownBy(() -> service.rate(8L, 101L, 5, "")).isInstanceOf(OrderNotFoundException.class);
         assertThat(o.getRating()).isNull();
     }
+
+    /** SCRUM-64: paid orders, not cancelled ones, delivered in the last days up to now. */
+    @Test
+    void topDishesOfThePaidOrdersOfTheLastDays() {
+        Order o = stored(OrderStatus.DELIVERED);
+        when(orders.findByVendorIdAndStatusInAndDeliverAtGreaterThanEqualAndDeliverAtLessThan(2L,
+                List.of(OrderStatus.PAID, OrderStatus.READY, OrderStatus.ASSIGNED, OrderStatus.PICKED_UP,
+                        OrderStatus.DELIVERED),
+                NOW.minus(java.time.Duration.ofDays(7)), NOW)).thenReturn(List.of(o));
+
+        assertThat(service.topDishes(FERNANDA, 2L, 7))
+                .containsExactly(new pt.ua.cantinago.orders.domain.TopDishes.DishCount(20L, "Francesinha", 1, 1));
+    }
+
+    @Test
+    void onlyItsStaffSeesTheTopDishes() {
+        assertThatThrownBy(() -> service.topDishes(10L, 2L, 7)).isInstanceOf(NotStaffOfVendorException.class);
+    }
 }

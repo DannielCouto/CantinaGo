@@ -496,6 +496,19 @@ export interface QueuedOrder {
   soldOut: string[]
 }
 
+/** SCRUM-64: a dish and how many were ordered, in how many orders. */
+export interface DishCount {
+  productId: number
+  name: string
+  quantity: number
+  orders: number
+}
+
+/** SCRUM-64 (US11.2): the point of sale's most ordered dishes, for deliveries in the last days. */
+export function fetchTopDishes(token: string, vendorId: number, days: number): Promise<DishCount[]> {
+  return request<DishCount[]>(`${path`/api/vendors/${vendorId}/top-dishes`}?days=${days}`, { token })
+}
+
 export function fetchQueue(token: string, vendorId: number): Promise<QueuedOrder[]> {
   return request<QueuedOrder[]>(path`/api/vendors/${vendorId}/orders`, { token })
 }
