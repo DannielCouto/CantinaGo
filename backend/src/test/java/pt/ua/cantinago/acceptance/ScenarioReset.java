@@ -47,6 +47,8 @@ public class ScenarioReset {
         jdbc.update("DELETE FROM ebike_moves");
         jdbc.update("DELETE FROM rentals");
         jdbc.update("DELETE FROM reservations");
+        // SCRUM-1133: accounts created through the API (the seeded ones have no creator).
+        jdbc.update("DELETE FROM users WHERE created_by IS NOT NULL");
         List<Object> seededIds = seededFleet.stream().map(b -> b.get("id")).toList();
         jdbc.queryForList("SELECT id FROM ebikes", Long.class).stream()
                 .filter(id -> !seededIds.contains(id))
