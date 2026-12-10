@@ -1,0 +1,4 @@
+# actionlint config: the label of the self-hosted runner on the production server (cd.yml, SCRUM-1132).
+self-hosted-runner:
+  labels:
+    - cantinago-production
