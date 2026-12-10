@@ -219,6 +219,39 @@ Testes: `mvn verify` em `backend/` (unitários, integração com Testcontainers 
 português) e `npm test` em `frontend/`. Ver [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
 
 
+## Entrega contínua (CD)
+
+O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até produção:
+
+1. **publish**: quando a CI passa no `main` (ou numa tag de iteração `iter*`/`final*`), constrói as
+   imagens do backend, do frontend e do simulador, analisa-as com o Trivy e publica-as no GitHub
+   Container Registry como `ghcr.io/dannielcouto/cantinago-<serviço>`, com a tag do commit (SHA),
+   `latest` no `main` e a tag Git nas entregas de iteração (Quality Manual 4.4).
+2. **deploy**: no servidor de produção, através de um *self-hosted runner*, arranca essa versão com
+   [`docker-compose.prod.yml`](docker-compose.prod.yml) e faz um smoke test. Só a porta 80 (Nginx,
+   que também encaminha `/api`) fica aberta; a base de dados, o backend e o broker ficam na rede
+   interna do Docker. O volume da base de dados mantém-se entre deploys.
+
+### Preparar o servidor (uma vez)
+
+1. Instalar Docker Engine e Docker Compose ≥ 2.24.4.
+2. Registar um self-hosted runner do repositório (GitHub → Settings → Actions → Runners → New
+   self-hosted runner), com o label **`cantinago-production`**, e instalá-lo como serviço. O
+   utilizador do runner tem de pertencer ao grupo `docker`. Numa VM do DETI, acessível só dentro da
+   rede da UA, o runner é que contacta o GitHub, por isso não é preciso abrir portas.
+3. No GitHub → Settings → Environments, criar o ambiente **`production`** com os secrets
+   `DB_PASSWORD`, `JWT_SECRET` (≥ 32 caracteres) e `DEMO_PASSWORD`.
+4. Em Settings → Secrets and variables → Actions → Variables, criar `DEPLOY_ENABLED=true` e
+   `PRODUCTION_URL` (endereço público). Opcional: `FRONTEND_PORT` (por omissão 80).
+
+Até `DEPLOY_ENABLED` existir, o CD só publica as imagens; o deploy fica desligado para não ficar à
+espera de um runner que ainda não existe.
+
+### Rollback
+
+Actions → CD → *Run workflow*, com `image_tag` igual a um SHA ou tag de iteração já publicado: o
+deploy arranca essa versão sem construir nada.
+
 ## Git workflow
 
 Usamos dois ramos permanentes:
