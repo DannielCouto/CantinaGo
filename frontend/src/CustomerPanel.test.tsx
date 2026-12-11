@@ -43,6 +43,8 @@ const base: Record<string, Handler> = {
   'GET /api/vendors/2/products': () => Response.json(products),
   'GET /api/buildings': () => Response.json(buildings),
   'GET /api/orders': () => Response.json([]),
+  'GET /api/rules/orders': () =>
+    Response.json({ serviceRadiusKm: 2.0, campusLatitude: 40.63128, campusLongitude: -8.65744 }),
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -57,6 +59,78 @@ async function fillCartAndPlace(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Entregar às'), '2026-11-24T13:05')
   await user.click(screen.getByRole('button', { name: 'Encomendar' }))
 }
+
+/** Up to the address: dishes in the cart, "Numa morada perto", the address and the time. */
+async function fillCartForAddress(user: ReturnType<typeof userEvent.setup>) {
+  const menu = await screen.findByRole('list', { name: 'Ementa' })
+  await user.click(within(menu).getByRole('button', { name: 'Adicionar Francesinha' }))
+  await user.click(screen.getByLabelText('Numa morada perto'))
+  await user.type(screen.getByLabelText('Morada'), 'Rua de Aveiro, 10')
+  await user.clear(screen.getByLabelText('Entregar às'))
+  await user.type(screen.getByLabelText('Entregar às'), '2026-11-24T13:05')
+}
+
+function postedOrder(fetchMock: ReturnType<typeof mockApi>) {
+  const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/orders' && init?.method === 'POST')
+  return post ? JSON.parse(String(post[1]!.body)) : null
+}
+
+describe('CustomerPanel: an address marked on the map (US3.1)', () => {
+  it('sends the address with the point clicked on the map', async () => {
+    const fetchMock = mockApi({ ...base, 'POST /api/orders': () => Response.json(order, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartForAddress(user)
+    const map = await screen.findByRole('img', { name: 'Local de entrega: por marcar' })
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 400 }) as DOMRect
+    fireEvent.click(map, { clientX: 200, clientY: 150 }) // north of the campus centre, inside the area
+    expect(screen.getByText(/Dentro da área de entrega/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Encomendar' }))
+
+    await screen.findByRole('region', { name: 'Pedido 101' })
+    const { location } = postedOrder(fetchMock)
+    expect(location.address).toBe('Rua de Aveiro, 10')
+    expect(location.longitude).toBeCloseTo(-8.65744, 5)
+    expect(location.latitude).toBeGreaterThan(40.63128)
+    expect(location).not.toHaveProperty('buildingId')
+  })
+
+  it('asks for the point before ordering', async () => {
+    const fetchMock = mockApi({ ...base, 'POST /api/orders': () => Response.json(order, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<CustomerPanel token="t" />)
+    await fillCartForAddress(user)
+    await user.click(screen.getByRole('button', { name: 'Encomendar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Marca no mapa onde entregar.')
+    expect(postedOrder(fetchMock)).toBeNull()
+  })
+
+  it('marks the customer location when they ask for it', async () => {
+    mockApi(base)
+    // jsdom has no Geolocation API.
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (ok: PositionCallback) =>
+          ok({ coords: { latitude: 40.635, longitude: -8.655 } } as GeolocationPosition),
+      },
+    })
+    const user = userEvent.setup()
+
+    try {
+      render(<CustomerPanel token="t" />)
+      await fillCartForAddress(user)
+      await user.click(screen.getByRole('button', { name: 'Usar a minha localização' }))
+
+      expect(await screen.findByRole('img', { name: 'Local de entrega: 40.63500, -8.65500' })).toBeInTheDocument()
+    } finally {
+      Reflect.deleteProperty(navigator, 'geolocation')
+    }
+  })
+})
 
 describe('CustomerPanel (US3.1, US3.2, US3.3, US3.5)', () => {
   it('orders from the menu to a room on campus', async () => {

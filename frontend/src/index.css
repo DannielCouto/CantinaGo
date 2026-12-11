@@ -1131,3 +1131,9 @@ button.small {
   padding: 0.5rem 0.75rem;
   border-radius: 4px;
 }
+
+/* US3.1: the delivery point of an address, marked on a map */
+.address-map {
+  display: grid;
+  gap: 0.5rem;
+}

@@ -1,57 +1,18 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { fetchBuildings, fetchServiceArea, saveServiceArea, type Building } from './api'
+import { km, pointAt, projection, SIZE, withinKm, type Point } from './geo'
 
 /** SCRUM-53: the radius the backend accepts, to the 100 m. */
 const MIN_KM = 0.5
 const MAX_KM = 10
-const SIZE = 400
-const KM_PER_DEGREE = 111.32
-
-interface Point {
-  latitude: number
-  longitude: number
-}
 
 function message(err: unknown) {
   return err instanceof Error ? err.message : 'Erro inesperado.'
 }
 
-function distanceKm(a: Point, b: Point) {
-  const rad = Math.PI / 180
-  const dLat = (b.latitude - a.latitude) * rad
-  const dLon = (b.longitude - a.longitude) * rad
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2
-  return 2 * 6371.0088 * Math.asin(Math.sqrt(h))
-}
-
 function validRadius(text: string) {
-  const km = Number(text)
-  return text.trim() !== '' && km >= MIN_KM && km <= MAX_KM && /^\d+(\.\d)?$/.test(text.trim())
-}
-
-function km(value: number) {
-  return value.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-}
-
-/**
- * A flat map around a fixed point, good enough over a few km: {@code halfKm} from the middle to each
- * edge, north up.
- */
-function projection(origin: Point, halfKm: number) {
-  const kmPerLon = KM_PER_DEGREE * Math.cos((origin.latitude * Math.PI) / 180)
-  const pxPerKm = SIZE / 2 / halfKm
-  return {
-    pxPerKm,
-    toXY: (p: Point) => ({
-      x: SIZE / 2 + (p.longitude - origin.longitude) * kmPerLon * pxPerKm,
-      y: SIZE / 2 - (p.latitude - origin.latitude) * KM_PER_DEGREE * pxPerKm,
-    }),
-    toPoint: (x: number, y: number): Point => ({
-      latitude: origin.latitude - (y - SIZE / 2) / pxPerKm / KM_PER_DEGREE,
-      longitude: origin.longitude + (x - SIZE / 2) / pxPerKm / kmPerLon,
-    }),
-  }
+  const value = Number(text)
+  return text.trim() !== '' && value >= MIN_KM && value <= MAX_KM && /^\d+(\.\d)?$/.test(text.trim())
 }
 
 /** SCRUM-53 (US8.3): the manager sets the service area (BR10) on a map of the campus. */
@@ -100,15 +61,13 @@ export default function ServiceAreaPanel({ token }: { token: string }) {
   const radiusKm = ok ? Number(radius) : MIN_KM
   const map = projection(origin, Math.max(3, radiusKm * 1.2))
   const c = map.toXY(centre)
-  const inside = buildings.filter((b) => distanceKm(centre, b) <= radiusKm + 1e-6).length
+  const inside = buildings.filter((b) => withinKm(centre, b, radiusKm)).length
   const atBuilding = buildings.find((b) => b.latitude === centre.latitude && b.longitude === centre.longitude)
 
   function clickMap(e: MouseEvent<SVGSVGElement>) {
-    const box = e.currentTarget.getBoundingClientRect()
-    if (!box.width || !box.height) return
-    const x = ((e.clientX - box.left) * SIZE) / box.width
-    const y = ((e.clientY - box.top) * SIZE) / box.height
-    setCentre(map.toPoint(x, y))
+    const p = pointAt(e, map)
+    if (!p) return
+    setCentre(p)
     setStatus(null)
   }
 
