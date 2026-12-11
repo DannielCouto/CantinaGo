@@ -17,6 +17,7 @@ lifecycles (3.3), reference data (3.4), SLOs (4.2).
 | `frontend/`  | React + Vite + TypeScript SPA                                        |
 | `simulator/` | Python fleet telemetry simulator, publishes to MQTT                  |
 | `infra/`     | Config for infrastructure containers (Mosquitto)                     |
+| `k6/`        | k6 load tests, one script per SLO (Product Specs 4.2)                |
 
 Backend modules (one package each): `accounts`, `fleet`, `rentals`, `maintenance`, `catalog`,
 `orders`, `payments`, `telemetry`, `backoffice`. Modules talk through Java interfaces/events,
@@ -30,6 +31,7 @@ cd backend && mvn test            # unit tests only, no Docker
 cd frontend && npm ci && npm test # Vitest (needs Node >= 22.19, e.g. `nvm use 22`)
 cd frontend && npm run lint       # oxlint
 docker compose up --build         # full stack at http://localhost
+# k6 load tests against the SLOs: see k6/README.md
 ```
 
 ## Rules

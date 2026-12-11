@@ -45,7 +45,8 @@ services:
     build: ./simulator
     environment:
       MQTT_HOST: broker
-      TICK_SECONDS: "5"
+      # 30 e-bikes every 5 s; TICK_SECONDS=3 gives the 10 readings/s of SLO2 (k6/README.md).
+      TICK_SECONDS: ${TICK_SECONDS:-5}
     depends_on:
       - broker
 
