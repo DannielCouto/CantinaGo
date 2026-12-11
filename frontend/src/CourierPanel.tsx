@@ -13,6 +13,7 @@ import {
   type Reservation,
   type Station,
 } from './api'
+import RentalHistory from './RentalHistory'
 import StationBrowser from './StationBrowser'
 import { euros, hourMinute } from './time'
 
@@ -40,7 +41,7 @@ function message(err: unknown) {
   return err instanceof Error ? err.message : 'Erro inesperado.'
 }
 
-/** US7.1, US7.5: the courier reserves, unlocks and returns an e-bike (BR1–BR7 enforced by the API). */
+/** US7.1, US7.5, US9.4: the courier reserves, unlocks and returns an e-bike (BR1–BR7 enforced by the API). */
 export default function CourierPanel({ token }: Props) {
   const [reservation, setReservation] = useState<Reservation | null>(null)
   const [rental, setRental] = useState<Rental | null>(null)
@@ -234,6 +235,8 @@ export default function CourierPanel({ token }: Props) {
             : undefined
         }
       />
+
+      <RentalHistory token={token} stations={stations} refreshKey={refreshKey} />
     </>
   )
 }

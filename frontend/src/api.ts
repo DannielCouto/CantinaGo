@@ -136,6 +136,14 @@ export function updateRules(token: string, rules: UsageRules): Promise<UsageRule
   return request<UsageRules>('/api/rules', { method: 'PUT', token, body: rules })
 }
 
+/** US7.7: the operator registers a station; 409 when the name is taken. */
+export function registerStation(
+  token: string,
+  station: { name: string; latitude: number; longitude: number; capacity: number },
+): Promise<Station> {
+  return request<Station>('/api/stations', { method: 'POST', token, body: station })
+}
+
 export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
   return request<Station>(path`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
 }
@@ -168,6 +176,11 @@ export interface Rental {
 /** 204 means "none". */
 export async function fetchActiveReservation(token: string): Promise<Reservation | null> {
   return (await request<Reservation | undefined>('/api/reservations/active', { token })) ?? null
+}
+
+/** US9.4: the courier's rentals, most recent first, with deposits and overtime. */
+export function fetchRentals(token: string): Promise<Rental[]> {
+  return request<Rental[]>('/api/rentals', { token })
 }
 
 export async function fetchActiveRental(token: string): Promise<Rental | null> {

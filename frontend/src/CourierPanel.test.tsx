@@ -48,6 +48,7 @@ const base: Record<string, Handler> = {
   'GET /api/stations/1/ebikes': () => Response.json(bikes),
   'GET /api/reservations/active': () => new Response(null, { status: 204 }),
   'GET /api/rentals/active': () => new Response(null, { status: 204 }),
+  'GET /api/rentals': () => Response.json([]),
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -152,6 +153,69 @@ describe('CourierPanel (US7.1)', () => {
     expect(summary).toHaveTextContent('overtime: 1,00 €')
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
     expect(JSON.parse(String(patch[1]!.body))).toEqual({ endStationId: 2 })
+  })
+
+  it('lists the past uses with deposits and overtime (US9.4)', async () => {
+    const ended = {
+      ...rental,
+      id: 20,
+      ebikeCode: 'EB-07',
+      status: 'ENDED',
+      endStationId: 2,
+      endedAt: '2026-11-23T14:25:00Z',
+      durationMinutes: 140,
+      depositRefunded: 10,
+      overtime: 1,
+      overtimeStatus: 'DECLINED',
+    }
+    const faulty = { ...rental, id: 19, ebikeCode: 'EB-03', status: 'CANCELLED', durationMinutes: 2, depositRefunded: 10 }
+    mockApi({ ...base, 'GET /api/rentals': () => Response.json([rental, ended, faulty]) })
+
+    render(<CourierPanel token="t" />)
+
+    const list = await screen.findByRole('list', { name: 'Usos anteriores' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items).toHaveLength(2) // the use still going is not history yet
+    expect(items[0]).toHaveTextContent('EB-07')
+    expect(items[0]).toHaveTextContent('140 min')
+    expect(items[0]).toHaveTextContent('devolvida em Biblioteca')
+    expect(items[0]).toHaveTextContent('depósito 10,00 €, devolvido 10,00 €')
+    expect(items[0]).toHaveTextContent('overtime por cobrar: 1,00 €')
+    expect(items[1]).toHaveTextContent('EB-03')
+    expect(items[1]).toHaveTextContent('cancelado por avaria')
+  })
+
+  it('says when there are no past uses yet (US9.4)', async () => {
+    mockApi(base)
+
+    render(<CourierPanel token="t" />)
+
+    expect(await screen.findByText('Ainda não usaste nenhuma e-bike.')).toBeInTheDocument()
+  })
+
+  it('adds the use just returned to the past uses (US9.4)', async () => {
+    const ended = { ...rental, status: 'ENDED', endStationId: 2, endedAt: '2026-11-24T13:05:00Z', durationMinutes: 60, depositRefunded: 10 }
+    let returned = false
+    mockApi({
+      ...base,
+      'GET /api/rentals/active': () => Response.json(rental),
+      'GET /api/rentals': () => Response.json(returned ? [ended] : [rental]),
+      'PATCH /api/rentals/21': () => {
+        returned = true
+        return Response.json(ended)
+      },
+    })
+    const user = userEvent.setup()
+
+    render(<CourierPanel token="t" />)
+    await screen.findByText(/Em uso: EB-01/)
+    expect(await screen.findByText('Ainda não usaste nenhuma e-bike.')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Estação de devolução'), '2')
+    await user.click(screen.getByRole('button', { name: 'Devolver' }))
+
+    const list = await screen.findByRole('list', { name: 'Usos anteriores' })
+    expect(list).toHaveTextContent('EB-01')
+    expect(list).toHaveTextContent('60 min')
   })
 
   it('shows that a full station refuses the return (BR3)', async () => {
