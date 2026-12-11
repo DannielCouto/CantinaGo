@@ -33,6 +33,15 @@ class AccountCsvTest {
         assertThat(rows).containsExactly(new Row(2, "Rita Nunes", "rita@ua.test", "a-password", "TECHNICIAN"));
     }
 
+    /** The password is kept as written, as in POST /api/users; otherwise the person could not log in. */
+    @Test
+    void passwordKeepsItsSpaces() {
+        List<Row> rows = AccountCsv.parse("name,email,password,roles\nRita Nunes,rita@ua.test, a password ,STAFF\n"
+                + "Rui Matos,rui2@ua.test,  b-password  ,STAFF\n");
+
+        assertThat(rows).extracting(Row::password).containsExactly(" a password ", "  b-password  ");
+    }
+
     /** Excel in Portuguese saves CSV with ";" between the fields. */
     @Test
     void acceptsSemicolonAsSeparator() {

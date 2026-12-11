@@ -1,9 +1,9 @@
 package pt.ua.cantinago.accounts.api;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.net.URI;
@@ -47,8 +47,8 @@ public class UserController {
     }
 
     public record CreateUserRequest(
-            @NotBlank String name,
-            @NotBlank @Email String email,
+            @NotBlank @Size(max = UserAccount.MAX_NAME) String name,
+            @NotBlank @Size(max = UserAccount.MAX_EMAIL) @Pattern(regexp = UserAccount.EMAIL_REGEX) String email,
             @NotBlank @Size(min = UserAccount.MIN_PASSWORD) String password,
             @NotEmpty Set<Role> roles) {}
 

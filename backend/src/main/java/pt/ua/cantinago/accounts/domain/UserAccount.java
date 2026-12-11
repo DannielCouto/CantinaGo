@@ -23,6 +23,13 @@ public class UserAccount {
     /** Shortest password accepted for a new account (US1.4, SCRUM-1133). */
     public static final int MIN_PASSWORD = 8;
 
+    /** Longest name and email, as the columns of the users table (V3). */
+    public static final int MAX_NAME = 100;
+    public static final int MAX_EMAIL = 150;
+
+    /** The email rule for every new account, one at a time or from a CSV (SCRUM-1133). */
+    public static final String EMAIL_REGEX = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

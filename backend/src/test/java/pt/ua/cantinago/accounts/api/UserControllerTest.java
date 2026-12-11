@@ -262,6 +262,46 @@ class UserControllerTest {
         verifyNoInteractions(accounts);
     }
 
+    /** Same email rule as the CSV import (UserAccount.EMAIL_REGEX): the domain needs a dot. */
+    @Test
+    void emailWithoutDotInTheDomainIs400() throws Exception {
+        mvc.perform(post("/api/users").with(as(2, "ROLE_MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(account("Rita Nunes", "rita@ua", "STAFF")))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(accounts);
+    }
+
+    /** Boundary of the column sizes (V3): a name of 100 characters and an email of 150 are accepted... */
+    @Test
+    void nameOf100AndEmailOf150CharactersAreAccepted() throws Exception {
+        String name = "N".repeat(UserAccount.MAX_NAME);
+        String email = "e".repeat(UserAccount.MAX_EMAIL - "@ua.test".length()) + "@ua.test";
+        when(accounts.createUser(2L, name, email, "a-password", Set.of(Role.STAFF)))
+                .thenReturn(UserAccount.withId(20L, name, email, Set.of(Role.STAFF)));
+
+        mvc.perform(post("/api/users").with(as(2, "ROLE_MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(account(name, email, "STAFF")))
+                .andExpect(status().isCreated());
+    }
+
+    /** ...and 101 or 151 are a 400, not a database error. */
+    @Test
+    void nameOf101OrEmailOf151CharactersIs400ProblemDetail() throws Exception {
+        String longName = "N".repeat(UserAccount.MAX_NAME + 1);
+        String longEmail = "e".repeat(UserAccount.MAX_EMAIL + 1 - "@ua.test".length()) + "@ua.test";
+
+        mvc.perform(post("/api/users").with(as(2, "ROLE_MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(account(longName, "rita@ua.test", "STAFF")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mvc.perform(post("/api/users").with(as(2, "ROLE_MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(account("Rita Nunes", longEmail, "STAFF")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        verifyNoInteractions(accounts);
+    }
+
     /** SCRUM-1133: a role other than MANAGER or ADMIN cannot create accounts. */
     @ParameterizedTest
     @ValueSource(strings = {"ROLE_STAFF", "ROLE_OPERATOR", "ROLE_TECHNICIAN", "ROLE_COURIER", "ROLE_CUSTOMER"})
@@ -341,6 +381,20 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.errors[0].code").value("EMAIL_TAKEN"));
     }
 
+    /**
+     * Two imports with the same email at the same time: both pass the check and the unique index
+     * stops the second; it is a 409 problem detail, not a 500.
+     */
+    @Test
+    void importLosingARaceOnTheEmailIs409ProblemDetail() throws Exception {
+        when(importer.importUsers(org.mockito.ArgumentMatchers.eq(1L), any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_users_email"));
+
+        mvc.perform(multipart("/api/users/import").file(csv(CSV)).with(as(1, "ROLE_ADMIN")))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
     /** A file that is not a CSV of accounts never reaches the import. */
     @Test
     void fileWithoutTheHeaderIs400() throws Exception {
@@ -371,8 +425,12 @@ class UserControllerTest {
     }
 
     private static String account(String role) {
+        return account("Rita Nunes", "rita@ua.test", role);
+    }
+
+    private static String account(String name, String email, String role) {
         return """
-                {"name":"Rita Nunes","email":"rita@ua.test","password":"a-password","roles":["%s"]}"""
-                .formatted(role);
+                {"name":"%s","email":"%s","password":"a-password","roles":["%s"]}"""
+                .formatted(name, email, role);
     }
 }

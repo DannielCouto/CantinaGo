@@ -23,9 +23,7 @@ import pt.ua.cantinago.accounts.domain.UserAccountRepository;
 @Service
 public class AccountImportService {
 
-    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    private static final int MAX_NAME = 100;
-    private static final int MAX_EMAIL = 150;
+    private static final Pattern EMAIL = Pattern.compile(UserAccount.EMAIL_REGEX);
 
     private final UserAccountRepository users;
     private final PasswordEncoder passwords;
@@ -49,7 +47,7 @@ public class AccountImportService {
             int before = errors.size();
             checkName(row, errors);
             checkEmail(row, emailsInFile, errors);
-            if (row.password().length() < UserAccount.MIN_PASSWORD) {
+            if (row.password().isBlank() || row.password().length() < UserAccount.MIN_PASSWORD) {
                 errors.add(new ImportError(row.line(), Code.PASSWORD_TOO_SHORT,
                         "The password needs at least " + UserAccount.MIN_PASSWORD + " characters"));
             }
@@ -75,14 +73,14 @@ public class AccountImportService {
     private static void checkName(Row row, List<ImportError> errors) {
         if (row.name().isBlank()) {
             errors.add(new ImportError(row.line(), Code.NAME_MISSING, "The name is missing"));
-        } else if (row.name().length() > MAX_NAME) {
-            errors.add(new ImportError(row.line(), Code.NAME_TOO_LONG, "The name has more than " + MAX_NAME + " characters"));
+        } else if (row.name().length() > UserAccount.MAX_NAME) {
+            errors.add(new ImportError(row.line(), Code.NAME_TOO_LONG, "The name has more than " + UserAccount.MAX_NAME + " characters"));
         }
     }
 
     private void checkEmail(Row row, Set<String> emailsInFile, List<ImportError> errors) {
         String email = row.email();
-        if (email.length() > MAX_EMAIL || !EMAIL.matcher(email).matches()) {
+        if (email.length() > UserAccount.MAX_EMAIL || !EMAIL.matcher(email).matches()) {
             errors.add(new ImportError(row.line(), Code.EMAIL_INVALID, "Invalid email " + email));
         } else if (!emailsInFile.add(email.toLowerCase(Locale.ROOT))) {
             errors.add(new ImportError(row.line(), Code.EMAIL_DUPLICATED, "Email " + email + " appears twice in the file"));

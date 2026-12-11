@@ -133,6 +133,16 @@ describe('TeamAccountsPanel (SCRUM-1133)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não podes atribuir esses papéis.')
   })
+
+  it('says the list could not be loaded, not that a role cannot be given', async () => {
+    mockApi({ 'GET /api/users/created': () => Response.json({ status: 403 }, { status: 403 }) })
+
+    render(<TeamAccountsPanel token="t" assignable={OPERATIONAL_ROLES} />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Não foi possível carregar as contas criadas.')
+    expect(alert).not.toHaveTextContent('papéis')
+  })
 })
 
 describe('Who sees the team accounts (SCRUM-1133)', () => {

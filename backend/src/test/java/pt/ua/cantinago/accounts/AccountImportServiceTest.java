@@ -76,6 +76,13 @@ class AccountImportServiceTest {
                 tuple(2, Code.PASSWORD_TOO_SHORT));
     }
 
+    /** The password is not trimmed, but only spaces is refused, as @NotBlank does in POST /api/users. */
+    @Test
+    void passwordOfOnlySpacesIsRefused() {
+        assertErrors(List.of(row(2, "Rita Nunes", "rita@ua.test", "        ", "STAFF")),
+                tuple(2, Code.PASSWORD_TOO_SHORT));
+    }
+
     @Test
     void reportsEveryInvalidFieldWithItsLine() {
         assertErrors(List.of(
@@ -87,6 +94,13 @@ class AccountImportServiceTest {
                 tuple(3, Code.EMAIL_INVALID),
                 tuple(4, Code.ROLES_MISSING),
                 tuple(5, Code.ROLE_UNKNOWN));
+    }
+
+    /** Same email rule as POST /api/users (UserAccount.EMAIL_REGEX): the domain needs a dot. */
+    @Test
+    void emailWithoutDotInTheDomainIsRefused() {
+        assertErrors(List.of(row(2, "Rita Nunes", "rita@ua", "a-password", "STAFF")),
+                tuple(2, Code.EMAIL_INVALID));
     }
 
     @Test

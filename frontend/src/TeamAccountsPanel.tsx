@@ -35,7 +35,7 @@ export default function TeamAccountsPanel({ token, assignable, canImport = false
     let active = true
     fetchCreatedAccounts(token)
       .then((list) => active && setAccounts(list))
-      .catch((err) => active && setError(message(err, '')))
+      .catch(() => active && setError('Não foi possível carregar as contas criadas.'))
     return () => {
       active = false
     }

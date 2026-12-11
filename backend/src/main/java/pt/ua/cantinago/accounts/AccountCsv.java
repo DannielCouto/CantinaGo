@@ -15,11 +15,13 @@ import pt.ua.cantinago.accounts.ImportError.Code;
  *
  * <p>Header {@code name,email,password,roles}, one account per line, roles separated by {@code |}.
  * Fields are separated by {@code ,} or, as Excel in Portuguese saves them, by {@code ;} (taken from
- * the header). Quoted fields follow RFC 4180 but cannot span lines. Blank lines are skipped.
+ * the header). Quoted fields follow RFC 4180 but cannot span lines. Blank lines are skipped. Fields
+ * are trimmed, except the password, which is kept as written (as in {@code POST /api/users}).
  */
 public final class AccountCsv {
 
     public static final int MAX_ROWS = 200;
+    private static final String BOM = "\uFEFF";
     static final List<String> HEADER = List.of("name", "email", "password", "roles");
 
     /** One account as written in the file; checked by {@link AccountImportService}. */
@@ -35,7 +37,7 @@ public final class AccountCsv {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
                     .toString();
-            return text.startsWith("﻿") ? text.substring(1) : text;
+            return text.startsWith(BOM) ? text.substring(1) : text;
         } catch (CharacterCodingException notUtf8) {
             return new String(bytes, Charset.forName("windows-1252"));
         }
@@ -50,7 +52,7 @@ public final class AccountCsv {
         }
         char separator = lines[header].indexOf(';') >= 0 && lines[header].indexOf(',') < 0 ? ';' : ',';
         List<String> names = split(lines[header], separator);
-        if (names == null || !names.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList().equals(HEADER)) {
+        if (names == null || !names.stream().map(n -> n.trim().toLowerCase(Locale.ROOT)).toList().equals(HEADER)) {
             throw new AccountImportException(List.of(new ImportError(header + 1, Code.HEADER,
                     "The first line must be " + String.join(String.valueOf(separator), HEADER))));
         }
@@ -68,7 +70,7 @@ public final class AccountCsv {
                         "Expected " + HEADER.size() + " fields: " + String.join(", ", HEADER)));
                 continue;
             }
-            rows.add(new Row(line, fields.get(0), fields.get(1), fields.get(2), fields.get(3)));
+            rows.add(new Row(line, fields.get(0).trim(), fields.get(1).trim(), fields.get(2), fields.get(3).trim()));
         }
         if (!errors.isEmpty()) {
             throw new AccountImportException(errors);
@@ -91,7 +93,7 @@ public final class AccountCsv {
         return -1;
     }
 
-    /** The trimmed fields of one line, or null when a quote is not closed. */
+    /** The fields of one line as written, or null when a quote is not closed. */
     private static List<String> split(String line, char separator) {
         List<String> fields = new ArrayList<>();
         StringBuilder field = new StringBuilder();
@@ -111,7 +113,7 @@ public final class AccountCsv {
                 field.setLength(0);
                 quoted = true;
             } else if (c == separator) {
-                fields.add(field.toString().trim());
+                fields.add(field.toString());
                 field.setLength(0);
             } else {
                 field.append(c);
@@ -120,7 +122,7 @@ public final class AccountCsv {
         if (quoted) {
             return null;
         }
-        fields.add(field.toString().trim());
+        fields.add(field.toString());
         return fields;
     }
 
