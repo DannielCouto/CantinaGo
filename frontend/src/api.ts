@@ -508,11 +508,39 @@ export type OrderLocation =
   | { buildingId: number; room: string }
   | { address: string; latitude: number; longitude: number }
 
-/** The service area within the delivery rules (BR10); the other delivery rules are not used here. */
-export interface ServiceArea {
+/** The delivery rules, as `GET /api/rules/orders` gives them (backoffice OrderRules). */
+export interface OrderRules {
+  /** BR10 service area: radius around the campus centre. */
   serviceRadiusKm: number
   campusLatitude: number
   campusLongitude: number
+  /** BR13 delivery fees (EUR). */
+  campusFee: number
+  addressFee: number
+  /** BR15 minimum time between ordering and delivery. */
+  minLeadMinutes: number
+  /** BR8 simultaneous orders per e-bike. */
+  maxOrdersNormalBike: number
+  maxOrdersCargoBike: number
+  /** BR17 time a courier has to accept a proposed order. */
+  acceptSeconds: number
+  /** BR18 range of an e-bike and the margin on top of a trip. */
+  kmPerBatteryPercent: number
+  rangeMarginPercent: number
+  /** US5.3 fewer couriers expected than this in an hour is a shortage. */
+  minCouriersPerHour: number
+}
+
+/** The service area within the delivery rules (BR10). */
+export type ServiceArea = Pick<OrderRules, 'serviceRadiusKm' | 'campusLatitude' | 'campusLongitude'>
+
+export function fetchOrderRules(token: string): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { token })
+}
+
+/** Replaces all the delivery rules; MANAGER only. */
+export function updateOrderRules(token: string, rules: OrderRules): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { method: 'PUT', token, body: rules })
 }
 
 export function fetchServiceArea(token: string): Promise<ServiceArea> {

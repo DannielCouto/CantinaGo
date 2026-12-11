@@ -6,6 +6,7 @@ import CourierApplicationsPanel from './CourierApplicationsPanel'
 import CourierCoveragePanel from './CourierCoveragePanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
+import DeliveryRulesPanel from './DeliveryRulesPanel'
 import FleetPanel from './FleetPanel'
 import RebalancePanel from './RebalancePanel'
 import KpiPanel from './KpiPanel'
@@ -39,6 +40,7 @@ function ManagementSpace({ session }: { session: Session }) {
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {manager && <ServiceAreaPanel token={token} />}
+      {manager && <DeliveryRulesPanel token={token} />}
       {(manager || admin) && <CourierCoveragePanel token={token} />}
       {(manager || admin) && <PayoutsPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
