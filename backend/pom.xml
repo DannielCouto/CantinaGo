@@ -136,6 +136,13 @@
             <artifactId>junit-platform-suite</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- SCRUM-1131: the GBFS feed is checked against the official GBFS v3.0 JSON Schemas. -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.9</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -6,7 +6,9 @@ import CourierApplicationsPanel from './CourierApplicationsPanel'
 import CourierCoveragePanel from './CourierCoveragePanel'
 import CourierSpace from './CourierSpace'
 import CustomerPanel from './CustomerPanel'
+import DeliveryRulesPanel from './DeliveryRulesPanel'
 import FleetPanel from './FleetPanel'
+import RebalancePanel from './RebalancePanel'
 import KpiPanel from './KpiPanel'
 import LoginForm from './LoginForm'
 import MenuBrowser from './MenuBrowser'
@@ -18,6 +20,8 @@ import ServiceAreaPanel from './ServiceAreaPanel'
 import SpaceChooser from './SpaceChooser'
 import StaffPanel from './StaffPanel'
 import StationBrowser from './StationBrowser'
+import { ALL_ROLES, OPERATIONAL_ROLES } from './roles'
+import TeamAccountsPanel from './TeamAccountsPanel'
 import TechnicalMetricsPanel from './TechnicalMetricsPanel'
 import TechnicianPanel from './TechnicianPanel'
 import TicketsPanel from './TicketsPanel'
@@ -35,15 +39,20 @@ function ManagementSpace({ session }: { session: Session }) {
       {operator && <ProblemsPanel token={token} />}
       {manager && <ReassignPanel token={token} />}
       {manager && <CourierApplicationsPanel token={token} />}
+      {(manager || admin) && (
+        <TeamAccountsPanel token={token} assignable={admin ? ALL_ROLES : OPERATIONAL_ROLES} canImport={admin} />
+      )}
       {manager && <KpiPanel token={token} />}
       {manager && <RulesPanel token={token} />}
       {manager && <ServiceAreaPanel token={token} />}
+      {manager && <DeliveryRulesPanel token={token} />}
       {(manager || admin) && <CourierCoveragePanel token={token} />}
       {(manager || admin) && <PayoutsPanel token={token} />}
       {(manager || admin) && <TechnicalMetricsPanel token={token} />}
       {(operator || manager) && <TicketsPanel token={token} canManage={operator} />}
       {user.roles.includes('TECHNICIAN') && <TechnicianPanel token={token} />}
       {(operator || manager) && <FleetPanel token={token} canManage={operator} />}
+      {(operator || manager) && <RebalancePanel token={token} canMove={operator} />}
       <StationBrowser />
     </>
   )

@@ -33,11 +33,14 @@ export interface Session {
 export class ApiError extends Error {
   readonly status: number
   readonly detail?: string
+  /** The whole problem detail, for the extra members some errors carry (e.g. the lines of an import). */
+  readonly problem?: Record<string, unknown>
 
-  constructor(status: number, statusText: string, detail?: string) {
+  constructor(status: number, statusText: string, detail?: string, problem?: Record<string, unknown>) {
     super(detail ?? `${status} ${statusText}`.trim())
     this.status = status
     this.detail = detail
+    this.problem = problem
   }
 }
 
@@ -84,13 +87,14 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
   const res = await fetch(url, init)
   if (!res.ok) {
     if (res.status === 401 && options.token) sessionRefused?.(options.token)
-    let detail: string | undefined
+    let problem: Record<string, unknown> | undefined
     try {
-      detail = ((await res.json()) as { detail?: string }).detail
+      problem = (await res.json()) as Record<string, unknown>
     } catch {
-      detail = undefined
+      problem = undefined
     }
-    throw new ApiError(res.status, res.statusText, detail)
+    const detail = typeof problem?.detail === 'string' ? problem.detail : undefined
+    throw new ApiError(res.status, res.statusText, detail, problem)
   }
   return res
 }
@@ -136,6 +140,14 @@ export function updateRules(token: string, rules: UsageRules): Promise<UsageRule
   return request<UsageRules>('/api/rules', { method: 'PUT', token, body: rules })
 }
 
+/** US7.7: the operator registers a station; 409 when the name is taken. */
+export function registerStation(
+  token: string,
+  station: { name: string; latitude: number; longitude: number; capacity: number },
+): Promise<Station> {
+  return request<Station>('/api/stations', { method: 'POST', token, body: station })
+}
+
 export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
   return request<Station>(path`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
 }
@@ -168,6 +180,11 @@ export interface Rental {
 /** 204 means "none". */
 export async function fetchActiveReservation(token: string): Promise<Reservation | null> {
   return (await request<Reservation | undefined>('/api/reservations/active', { token })) ?? null
+}
+
+/** US9.4: the courier's rentals, most recent first, with deposits and overtime. */
+export function fetchRentals(token: string): Promise<Rental[]> {
+  return request<Rental[]>('/api/rentals', { token })
 }
 
 export async function fetchActiveRental(token: string): Promise<Rental | null> {
@@ -268,6 +285,22 @@ export function fetchFleet(token: string): Promise<FleetEBike[]> {
 
 export function registerEBike(token: string, code: string, type: EBikeType, stationId: number): Promise<FleetEBike> {
   return request<FleetEBike>('/api/ebikes', { method: 'POST', token, body: { code, type, stationId } })
+}
+
+/** SCRUM-1130 (US7.13): an e-bike taken from one station to another, with the names of the time. */
+export interface EBikeMove {
+  ebikeCode: string
+  from: string
+  to: string
+  movedAt: string
+}
+
+export function fetchMoves(token: string): Promise<EBikeMove[]> {
+  return request<EBikeMove[]>('/api/ebikes/moves', { token })
+}
+
+export function moveEBike(token: string, code: string, toStationId: number): Promise<EBikeMove> {
+  return request<EBikeMove>(path`/api/ebikes/${code}/moves`, { method: 'POST', token, body: { toStationId } })
 }
 
 export function changeLifecycle(
@@ -479,11 +512,39 @@ export type OrderLocation =
   | { buildingId: number; room: string }
   | { address: string; latitude: number; longitude: number }
 
-/** The service area within the delivery rules (BR10); the other delivery rules are not used here. */
-export interface ServiceArea {
+/** The delivery rules, as `GET /api/rules/orders` gives them (backoffice OrderRules). */
+export interface OrderRules {
+  /** BR10 service area: radius around the campus centre. */
   serviceRadiusKm: number
   campusLatitude: number
   campusLongitude: number
+  /** BR13 delivery fees (EUR). */
+  campusFee: number
+  addressFee: number
+  /** BR15 minimum time between ordering and delivery. */
+  minLeadMinutes: number
+  /** BR8 simultaneous orders per e-bike. */
+  maxOrdersNormalBike: number
+  maxOrdersCargoBike: number
+  /** BR17 time a courier has to accept a proposed order. */
+  acceptSeconds: number
+  /** BR18 range of an e-bike and the margin on top of a trip. */
+  kmPerBatteryPercent: number
+  rangeMarginPercent: number
+  /** US5.3 fewer couriers expected than this in an hour is a shortage. */
+  minCouriersPerHour: number
+}
+
+/** The service area within the delivery rules (BR10). */
+export type ServiceArea = Pick<OrderRules, 'serviceRadiusKm' | 'campusLatitude' | 'campusLongitude'>
+
+export function fetchOrderRules(token: string): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { token })
+}
+
+/** Replaces all the delivery rules; MANAGER only. */
+export function updateOrderRules(token: string, rules: OrderRules): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { method: 'PUT', token, body: rules })
 }
 
 export function fetchServiceArea(token: string): Promise<ServiceArea> {
@@ -937,4 +998,41 @@ export interface TechnicalMetrics {
 
 export function fetchTechnicalMetrics(token: string): Promise<TechnicalMetrics> {
   return request<TechnicalMetrics>('/api/kpis/technical', { token })
+}
+
+/** SCRUM-1133: an account created by the manager (operational roles) or the administrator (any role). */
+export interface NewAccount {
+  name: string
+  email: string
+  password: string
+  roles: Role[]
+}
+
+export function createAccount(token: string, account: NewAccount): Promise<User> {
+  return request<User>('/api/users', { method: 'POST', token, body: account })
+}
+
+/** SCRUM-1133: the accounts the logged-in user created. */
+export function fetchCreatedAccounts(token: string): Promise<User[]> {
+  return request<User[]>('/api/users/created', { token })
+}
+
+/** SCRUM-1133: one wrong line of an accounts file; line 0 is the whole file. */
+export interface ImportError {
+  line: number
+  code: string
+  message: string
+}
+
+/** SCRUM-1133: the administrator creates accounts in bulk from a CSV; all or nothing. */
+export function importAccounts(token: string, file: File): Promise<User[]> {
+  const form = new FormData()
+  form.append('file', file)
+  return request<User[]>('/api/users/import', { method: 'POST', token, body: form })
+}
+
+/** The lines of a refused accounts file, when the error is one. */
+export function importErrorsOf(err: unknown): ImportError[] {
+  if (!(err instanceof ApiError) || !Array.isArray(err.problem?.errors)) return []
+  return err.problem.errors as ImportError[]
 }

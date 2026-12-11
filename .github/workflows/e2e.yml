@@ -1,0 +1,53 @@
+name: E2E
+
+# End-to-end tests of the web UI with Playwright, and accessibility with axe (SCRUM-1135,
+# Quality Manual 4.2, 5.1, 5.3 and 3.4). Every night and by hand, not on every build: they start the
+# whole stack and drive a real browser, so they are slower than the CI checks.
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # 03:00 UTC, on the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright (core flows and accessibility)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install Playwright and Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the tests
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://localhost
+        run: npx playwright test
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

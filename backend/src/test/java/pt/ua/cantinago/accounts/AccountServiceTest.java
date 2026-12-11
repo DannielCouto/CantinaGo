@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -11,6 +13,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import pt.ua.cantinago.accounts.domain.Role;
@@ -24,6 +28,8 @@ class AccountServiceTest {
     private final TokenService tokens = mock(TokenService.class);
     private AccountService accounts;
     private UserAccount tiago;
+    private final UserAccount admin = UserAccount.withId(1L, "Administrador", "admin@ua.test", Set.of(Role.ADMIN));
+    private final UserAccount marta = UserAccount.withId(2L, "Marta Ribeiro", "marta@ua.test", Set.of(Role.MANAGER));
 
     @BeforeEach
     void setUp() {
@@ -124,9 +130,10 @@ class AccountServiceTest {
 
     @Test
     void createUserHashesThePassword() {
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
         when(users.existsByEmailIgnoreCase("ines@ua.pt")).thenReturn(false);
 
-        UserAccount ines = accounts.createUser("Inês Carvalho", "ines@ua.pt", "a-password", Set.of(Role.CUSTOMER));
+        UserAccount ines = accounts.createUser(1L, "Inês Carvalho", "ines@ua.pt", "a-password", Set.of(Role.CUSTOMER));
 
         assertThat(ines.getPasswordHash()).isNotEqualTo("a-password");
         assertThat(encoder.matches("a-password", ines.getPasswordHash())).isTrue();
@@ -134,9 +141,65 @@ class AccountServiceTest {
 
     @Test
     void createUserWithTakenEmailFails() {
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
         when(users.existsByEmailIgnoreCase("tiago@ua.pt")).thenReturn(true);
 
-        assertThatThrownBy(() -> accounts.createUser("Outro", "tiago@ua.pt", "x-password", Set.of(Role.CUSTOMER)))
+        assertThatThrownBy(() -> accounts.createUser(1L, "Outro", "tiago@ua.pt", "x-password", Set.of(Role.CUSTOMER)))
                 .isInstanceOf(EmailTakenException.class);
+        verify(users, never()).save(any());
+    }
+
+    /** SCRUM-1133: the manager may give every operational role, alone or together. */
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"STAFF", "OPERATOR", "TECHNICIAN", "COURIER"})
+    void managerCreatesAccountWithAnOperationalRole(Role role) {
+        when(users.findById(2L)).thenReturn(Optional.of(marta));
+
+        UserAccount created = accounts.createUser(2L, "Nova Conta", "nova@ua.test", "a-password", Set.of(role));
+
+        assertThat(created.getRoles()).containsExactly(role);
+        assertThat(created.getCreatedBy()).isEqualTo(2L);
+    }
+
+    @Test
+    void managerCreatesAccountWithSeveralOperationalRoles() {
+        when(users.findById(2L)).thenReturn(Optional.of(marta));
+
+        UserAccount created = accounts.createUser(2L, "Nova Conta", "nova@ua.test", "a-password",
+                Set.of(Role.STAFF, Role.OPERATOR, Role.TECHNICIAN, Role.COURIER));
+
+        assertThat(created.getRoles()).hasSize(4);
+    }
+
+    /** SCRUM-1133: any role outside the operational ones is refused, even next to an allowed one. */
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"MANAGER", "ADMIN", "CUSTOMER"})
+    void managerCannotGiveANonOperationalRole(Role role) {
+        when(users.findById(2L)).thenReturn(Optional.of(marta));
+
+        assertThatThrownBy(() -> accounts.createUser(2L, "Nova Conta", "nova@ua.test", "a-password",
+                        Set.of(Role.STAFF, role)))
+                .isInstanceOf(RoleNotAssignableException.class);
+        verify(users, never()).save(any());
+    }
+
+    /** US1.4: the administrator still creates accounts with any role. */
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void adminCreatesAccountWithAnyRole(Role role) {
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+
+        UserAccount created = accounts.createUser(1L, "Nova Conta", "nova@ua.test", "a-password", Set.of(role));
+
+        assertThat(created.getRoles()).containsExactly(role);
+        assertThat(created.getCreatedBy()).isEqualTo(1L);
+    }
+
+    @Test
+    void accountsCreatedByListsOnlyTheCreatorsAccounts() {
+        UserAccount fernanda = UserAccount.withId(9L, "Fernanda Sousa", "fernanda@ua.test", Set.of(Role.STAFF));
+        when(users.findAllByCreatedByOrderByName(2L)).thenReturn(java.util.List.of(fernanda));
+
+        assertThat(accounts.accountsCreatedBy(2L)).containsExactly(fernanda);
     }
 }

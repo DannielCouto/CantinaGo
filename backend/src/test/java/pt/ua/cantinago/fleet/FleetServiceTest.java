@@ -30,7 +30,11 @@ class FleetServiceTest {
     private final EBikeRepository ebikes = mock(EBikeRepository.class);
     private final UsageRulesService rules = mock(UsageRulesService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final FleetService fleet = new FleetService(stations, ebikes, rules, events);
+    private final pt.ua.cantinago.fleet.domain.EBikeMoveRepository moves =
+            mock(pt.ua.cantinago.fleet.domain.EBikeMoveRepository.class);
+    private static final java.time.Instant NOW = java.time.Instant.parse("2026-12-06T10:00:00Z");
+    private final FleetService fleet = new FleetService(stations, ebikes, rules, events, moves,
+            java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
     private final Station deti = new Station("DETI", 40.63, -8.66, 10);
 
     /** US7.14: the minimum battery comes from the current rules, so a change applies at once. */
@@ -164,5 +168,56 @@ class FleetServiceTest {
 
     private static UsageRules withMinBattery(int min) {
         return new UsageRules(120, min, 15, new BigDecimal("10.00"), 15, new BigDecimal("0.50"), true, 24, 4);
+    }
+
+    private Station stationWithId(long id, String name, int capacity) {
+        Station s = new Station(name, 40.63, -8.66, capacity);
+        ReflectionTestUtils.setField(s, "id", id);
+        return s;
+    }
+
+    /** SCRUM-1130 (US7.13): what moved, from where to where, when and by whom. */
+    @Test
+    void aMoveIsRecorded() {
+        Station from = stationWithId(1L, "DETI", 10);
+        Station to = stationWithId(2L, "Crasto", 10);
+        EBike bike = new EBike("EB-07", EBikeType.NORMAL, EBikeStatus.AVAILABLE, 80, from);
+        when(ebikes.findByCodeForUpdate("EB-07")).thenReturn(Optional.of(bike));
+        when(stations.findByIdForUpdate(2L)).thenReturn(Optional.of(to));
+        when(ebikes.countByStationIdAndStatusNot(2L, EBikeStatus.RETIRED)).thenReturn(9L);
+        when(moves.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        pt.ua.cantinago.fleet.domain.EBikeMove move = fleet.move("EB-07", 2L, 5L);
+
+        assertThat(bike.getStation()).isSameAs(to);
+        assertThat(move.getEbikeCode()).isEqualTo("EB-07");
+        assertThat(move.getFromStationName()).isEqualTo("DETI");
+        assertThat(move.getToStationName()).isEqualTo("Crasto");
+        assertThat(move.getMovedAt()).isEqualTo(NOW);
+        assertThat(move.getMovedBy()).isEqualTo(5L);
+        verify(moves).save(move);
+    }
+
+    /** BR3: 10 of 10 docks taken at the destination. */
+    @Test
+    void aFullStationTakesNoMoreBikes() {
+        Station from = stationWithId(1L, "DETI", 10);
+        Station to = stationWithId(2L, "Crasto", 10);
+        EBike bike = new EBike("EB-07", EBikeType.NORMAL, EBikeStatus.AVAILABLE, 80, from);
+        when(ebikes.findByCodeForUpdate("EB-07")).thenReturn(Optional.of(bike));
+        when(stations.findByIdForUpdate(2L)).thenReturn(Optional.of(to));
+        when(ebikes.countByStationIdAndStatusNot(2L, EBikeStatus.RETIRED)).thenReturn(10L);
+
+        assertThatThrownBy(() -> fleet.move("EB-07", 2L, 5L)).isInstanceOf(StationFullException.class);
+        assertThat(bike.getStation()).isSameAs(from);
+        org.mockito.Mockito.verifyNoInteractions(moves);
+    }
+
+    @Test
+    void anUnknownBikeIsNotMoved() {
+        when(ebikes.findByCodeForUpdate("EB-99")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> fleet.move("EB-99", 2L, 5L)).isInstanceOf(EBikeNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(moves);
     }
 }

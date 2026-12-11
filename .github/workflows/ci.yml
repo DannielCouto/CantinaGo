@@ -140,7 +140,7 @@ jobs:
       - name: Start the stack
         run: docker compose up -d --build --wait --wait-timeout 180
       - name: Frontend -> backend -> database
-        run: curl -fs http://localhost:8000/api/stations | grep -q "Cantina do Crasto"
+        run: curl -fs http://localhost/api/stations | grep -q "Cantina do Crasto"
       - name: Simulator -> broker -> backend -> database
         run: |
           for i in $(seq 1 20); do

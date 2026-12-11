@@ -140,6 +140,59 @@ describe('FleetPanel (US7.3, US7.7, US7.8)', () => {
     expect(JSON.parse(String(post[1]!.body))).toEqual({ code: 'EB-31', type: 'CARGO', stationId: 1 })
   })
 
+  it('registers a new station (US7.7)', async () => {
+    const created = { id: 7, name: 'Biblioteca', latitude: 40.6309, longitude: -8.6595, capacity: 12 }
+    const fetchMock = mockApi({ ...base, 'POST /api/stations': () => Response.json(created, { status: 201 }) })
+    const user = userEvent.setup()
+
+    render(<FleetPanel token="t" canManage />)
+    await user.type(await screen.findByLabelText('Nome da estação'), ' Biblioteca ')
+    await user.type(screen.getByLabelText('Latitude'), '40.6309')
+    await user.type(screen.getByLabelText('Longitude'), '-8.6595')
+    await user.type(screen.getByLabelText('Lugares'), '12')
+    await user.click(screen.getByRole('button', { name: 'Registar estação' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Estação Biblioteca registada, com 12 lugares.')
+    const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/stations' && init?.method === 'POST')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({
+      name: 'Biblioteca',
+      latitude: 40.6309,
+      longitude: -8.6595,
+      capacity: 12,
+    })
+    // The new station can take e-bikes straight away.
+    expect(within(screen.getByLabelText('Estação inicial')).getByRole('option', { name: 'Biblioteca' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Nome da estação')).toHaveValue('')
+  })
+
+  it('shows why a station was not registered', async () => {
+    mockApi({
+      ...base,
+      'POST /api/stations': () => Response.json({ status: 409, detail: 'Station DETI already registered' }, { status: 409 }),
+    })
+    const user = userEvent.setup()
+
+    render(<FleetPanel token="t" canManage />)
+    await user.type(await screen.findByLabelText('Nome da estação'), 'DETI')
+    await user.type(screen.getByLabelText('Latitude'), '40.63')
+    await user.type(screen.getByLabelText('Longitude'), '-8.66')
+    await user.type(screen.getByLabelText('Lugares'), '5')
+    await user.click(screen.getByRole('button', { name: 'Registar estação' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('already registered')
+    expect(screen.getByLabelText('Nome da estação')).toHaveValue('DETI')
+  })
+
+  it('does not let the manager register stations', async () => {
+    mockApi(base)
+
+    render(<FleetPanel token="t" canManage={false} />)
+
+    await screen.findByRole('list', { name: 'E-bikes por estado' })
+    expect(screen.queryByRole('form', { name: 'Registar estação' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Nome da estação')).not.toBeInTheDocument()
+  })
+
   it('shows why a bike in use cannot be retired', async () => {
     mockApi({
       ...base,

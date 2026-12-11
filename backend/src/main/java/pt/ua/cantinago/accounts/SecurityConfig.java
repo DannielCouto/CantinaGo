@@ -60,10 +60,17 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/stations", "/api/stations/**").permitAll()
+                        // SCRUM-1131: the GBFS feed is open data.
+                        .requestMatchers(HttpMethod.GET, "/api/gbfs/*.json").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/vendors", "/api/vendors/*/products").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/users/me").authenticated()
+                        // SCRUM-1133: the manager creates accounts (operational roles, checked in
+                        // AccountService) and sees the ones they created; the rest, including the bulk CSV
+                        // import (/api/users/import), stays ADMIN only.
+                        .requestMatchers(HttpMethod.POST, "/api/users").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/users/created").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
