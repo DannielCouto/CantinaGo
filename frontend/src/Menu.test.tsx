@@ -139,6 +139,26 @@ describe('StaffPanel (US2.2)', () => {
     expect(await screen.findByRole('group', { name: 'Horário de encomendas' })).toBeInTheDocument()
   })
 
+  it('gives the hours form and the top dishes keys of their own', async () => {
+    // Both reset when the point of sale changes; with the same key React cannot tell them apart.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockApi({
+      'GET /api/vendors/mine': () => Response.json([vendors[0]]),
+      'GET /api/vendors/2/products': () => Response.json(products),
+      'GET /api/vendors/2/orders': () => Response.json([]),
+    })
+
+    try {
+      render(<StaffPanel token="t" />)
+      await screen.findByRole('group', { name: 'Horário de encomendas' })
+
+      const duplicateKeys = error.mock.calls.filter((args) => args.some((a) => String(a).includes('same key')))
+      expect(duplicateKeys).toEqual([])
+    } finally {
+      error.mockRestore()
+    }
+  })
+
   it('marks a dish as sold out', async () => {
     const fetchMock = mockApi({
       'GET /api/vendors/mine': () => Response.json([vendors[0]]),

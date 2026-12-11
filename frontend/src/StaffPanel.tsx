@@ -113,7 +113,7 @@ export default function StaffPanel({ token }: Props) {
           {error}
         </p>
       )}
-      {vendor && <OrderHoursForm key={vendor.id} token={token} vendor={vendor} onSaved={setVendor} />}
+      {vendor && <OrderHoursForm key={`hours-${vendor.id}`} token={token} vendor={vendor} onSaved={setVendor} />}
       <h3>Fila de pedidos</h3>
       {queue.length === 0 && <p className="empty">Sem pedidos pagos.</p>}
       <ul className="tickets" aria-label="Fila de pedidos">
@@ -181,7 +181,7 @@ export default function StaffPanel({ token }: Props) {
         ))}
       </ul>
 
-      {vendor && <TopDishesCard key={vendor.id} token={token} vendorId={vendor.id} />}
+      {vendor && <TopDishesCard key={`top-${vendor.id}`} token={token} vendorId={vendor.id} />}
     </section>
   )
 }
