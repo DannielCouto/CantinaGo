@@ -1,0 +1,165 @@
+name: CD
+
+# Continuous delivery (SCRUM-1132, Quality Manual 4.2 and 4.4).
+#
+# publish: after the CI passes on main (or for an iteration tag), builds the images, scans them with
+#          Trivy and pushes them to GHCR as ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus
+#          :latest on main and :<tag> for iter1, iter2, ..., final_v1.
+# deploy:  runs on the production server through a self-hosted runner (label cantinago-production)
+#          and starts that SHA with docker-compose.prod.yml. Off until the repository variable
+#          DEPLOY_ENABLED is "true", so the workflow does not wait for a runner that does not exist.
+#
+# Rollback or redeploy: run the workflow by hand with an image tag that is already in GHCR.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ['iter*', 'final*']
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image tag already in GHCR to deploy (commit SHA or iteration tag); empty builds the selected ref
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, scan and publish the images (GHCR)
+    # Only a green CI on main, an iteration tag, or a manual run that asks for a new build.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.image_tag == '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.tags.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # workflow_run starts on the default branch; build exactly the commit the CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Work out the image names and tags
+        id: tags
+        run: |
+          sha=$(git rev-parse HEAD)
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cantinago"
+          tags="$sha"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then tags="$tags latest"; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then tags="$tags $GITHUB_REF_NAME"; fi
+          {
+            echo "sha=$sha"
+            echo "prefix=$prefix"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing $prefix-<service> as: $tags"
+      - name: Build the images
+        env:
+          PREFIX: ${{ steps.tags.outputs.prefix }}
+          SHA: ${{ steps.tags.outputs.sha }}
+        run: |
+          for service in backend frontend simulator; do
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$SHA" \
+              -t "$PREFIX-$service:$SHA" "./$service"
+          done
+      - name: Scan the images (Trivy)
+        # Same policy as the CI: high or critical vulnerabilities that have a fix block the release.
+        env:
+          PREFIX: ${{ steps.tags.outputs.prefix }}
+          SHA: ${{ steps.tags.outputs.sha }}
+        run: |
+          status=0
+          for service in backend frontend simulator; do
+            echo "::group::$service"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" aquasec/trivy:latest image \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$PREFIX-$service:$SHA" \
+              || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Push the images
+        env:
+          PREFIX: ${{ steps.tags.outputs.prefix }}
+          SHA: ${{ steps.tags.outputs.sha }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          for service in backend frontend simulator; do
+            for tag in $TAGS; do
+              docker tag "$PREFIX-$service:$SHA" "$PREFIX-$service:$tag"
+              docker push "$PREFIX-$service:$tag"
+            done
+          done
+
+  deploy:
+    name: Deploy to production
+    needs: publish
+    # Runs after a publish, or alone for a manual rollback (publish skipped, image_tag given).
+    if: >-
+      always() && vars.DEPLOY_ENABLED == 'true' &&
+      (needs.publish.result == 'success' ||
+       (needs.publish.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.image_tag != ''))
+    runs-on: [self-hosted, cantinago-production]
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      COMPOSE_PROJECT_NAME: cantinago-prod # fixed, so the database volume survives every deploy
+      COMPOSE_FILE: docker-compose.yml:docker-compose.prod.yml
+      IMAGE_TAG: ${{ inputs.image_tag || needs.publish.outputs.image_tag }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      FRONTEND_PORT: ${{ vars.FRONTEND_PORT || '80' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The compose files and the broker config of the release being deployed.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Set the image prefix
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cantinago" >> "$GITHUB_ENV"
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Pull and start the release
+        run: |
+          echo "Deploying $IMAGE_PREFIX-*:$IMAGE_TAG"
+          docker compose pull backend frontend simulator
+          docker compose up -d --remove-orphans --wait --wait-timeout 300
+      - name: Smoke test (frontend -> backend -> database)
+        run: |
+          for _ in $(seq 1 20); do
+            curl -fs "http://localhost:$FRONTEND_PORT/api/stations" | grep -q "Cantina do Crasto" && exit 0
+            sleep 3
+          done
+          echo "the deployed stack does not answer"; exit 1
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Remove old images
+        if: success()
+        run: docker image prune -f

@@ -1,0 +1,43 @@
+# CantinaGo in production (SCRUM-1132, Quality Manual 4.2 and 4.4). Applied on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+#
+# - Runs the images the CD workflow published to GHCR (IMAGE_TAG: commit SHA, iteration tag or latest)
+#   instead of building them on the server.
+# - DB_PASSWORD, JWT_SECRET and DEMO_PASSWORD must be set (GitHub environment "production" secrets);
+#   the stack refuses to start without them.
+# - Only the frontend (Nginx, which also proxies /api) is published, on port 80. The database,
+#   backend and broker stay on the internal Docker network.
+# Needs Docker Compose >= 2.24.4 (!override / !reset).
+
+x-image: &image-defaults
+  pull_policy: ${PULL_POLICY:-always}
+  restart: unless-stopped
+
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+
+  broker:
+    restart: unless-stopped
+    ports: !reset []
+
+  backend:
+    <<: *image-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/dannielcouto/cantinago}-backend:${IMAGE_TAG:-latest}
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (at least 32 characters)}
+    ports: !reset []
+
+  simulator:
+    <<: *image-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/dannielcouto/cantinago}-simulator:${IMAGE_TAG:-latest}
+
+  frontend:
+    <<: *image-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/dannielcouto/cantinago}-frontend:${IMAGE_TAG:-latest}
+    ports: !override
+      - "${FRONTEND_PORT:-80}:80"
