@@ -66,6 +66,11 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/users/me").authenticated()
+                        // SCRUM-1133: the manager creates accounts (operational roles, checked in
+                        // AccountService) and sees the ones they created; the rest, including the bulk CSV
+                        // import (/api/users/import), stays ADMIN only.
+                        .requestMatchers(HttpMethod.POST, "/api/users").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/users/created").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
