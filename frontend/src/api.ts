@@ -140,6 +140,14 @@ export function updateRules(token: string, rules: UsageRules): Promise<UsageRule
   return request<UsageRules>('/api/rules', { method: 'PUT', token, body: rules })
 }
 
+/** US7.7: the operator registers a station; 409 when the name is taken. */
+export function registerStation(
+  token: string,
+  station: { name: string; latitude: number; longitude: number; capacity: number },
+): Promise<Station> {
+  return request<Station>('/api/stations', { method: 'POST', token, body: station })
+}
+
 export function changeCapacity(token: string, stationId: number, capacity: number): Promise<Station> {
   return request<Station>(path`/api/stations/${stationId}/capacity`, { method: 'PUT', token, body: { capacity } })
 }
@@ -172,6 +180,11 @@ export interface Rental {
 /** 204 means "none". */
 export async function fetchActiveReservation(token: string): Promise<Reservation | null> {
   return (await request<Reservation | undefined>('/api/reservations/active', { token })) ?? null
+}
+
+/** US9.4: the courier's rentals, most recent first, with deposits and overtime. */
+export function fetchRentals(token: string): Promise<Rental[]> {
+  return request<Rental[]>('/api/rentals', { token })
 }
 
 export async function fetchActiveRental(token: string): Promise<Rental | null> {
@@ -499,11 +512,39 @@ export type OrderLocation =
   | { buildingId: number; room: string }
   | { address: string; latitude: number; longitude: number }
 
-/** The service area within the delivery rules (BR10); the other delivery rules are not used here. */
-export interface ServiceArea {
+/** The delivery rules, as `GET /api/rules/orders` gives them (backoffice OrderRules). */
+export interface OrderRules {
+  /** BR10 service area: radius around the campus centre. */
   serviceRadiusKm: number
   campusLatitude: number
   campusLongitude: number
+  /** BR13 delivery fees (EUR). */
+  campusFee: number
+  addressFee: number
+  /** BR15 minimum time between ordering and delivery. */
+  minLeadMinutes: number
+  /** BR8 simultaneous orders per e-bike. */
+  maxOrdersNormalBike: number
+  maxOrdersCargoBike: number
+  /** BR17 time a courier has to accept a proposed order. */
+  acceptSeconds: number
+  /** BR18 range of an e-bike and the margin on top of a trip. */
+  kmPerBatteryPercent: number
+  rangeMarginPercent: number
+  /** US5.3 fewer couriers expected than this in an hour is a shortage. */
+  minCouriersPerHour: number
+}
+
+/** The service area within the delivery rules (BR10). */
+export type ServiceArea = Pick<OrderRules, 'serviceRadiusKm' | 'campusLatitude' | 'campusLongitude'>
+
+export function fetchOrderRules(token: string): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { token })
+}
+
+/** Replaces all the delivery rules; MANAGER only. */
+export function updateOrderRules(token: string, rules: OrderRules): Promise<OrderRules> {
+  return request<OrderRules>('/api/rules/orders', { method: 'PUT', token, body: rules })
 }
 
 export function fetchServiceArea(token: string): Promise<ServiceArea> {

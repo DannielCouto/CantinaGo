@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   fetchBuildings,
   fetchMyOrders,
+  fetchServiceArea,
   cancelOrder,
   payOrder,
   orderWindowsOf,
@@ -12,8 +13,11 @@ import {
   type OrderStatus,
   type ProblemSummary,
   type Product,
+  type ServiceArea,
   type Vendor,
 } from './api'
+import AddressMapPicker from './AddressMapPicker'
+import type { Point } from './geo'
 import RatingForm from './RatingForm'
 import TipForm from './TipForm'
 import ProblemForm from './ProblemForm'
@@ -63,8 +67,9 @@ export default function CustomerPanel({ token }: Props) {
   const [buildingId, setBuildingId] = useState('')
   const [room, setRoom] = useState('')
   const [address, setAddress] = useState('')
-  const [lat, setLat] = useState('')
-  const [lon, setLon] = useState('')
+  /** US3.1: where to deliver an address, marked on the map. */
+  const [point, setPoint] = useState<Point | null>(null)
+  const [area, setArea] = useState<ServiceArea | null>(null)
   /** The day of the menu on screen, empty for today. */
   const [day, setDay] = useState('')
   const [deliverAt, setDeliverAt] = useState('')
@@ -77,6 +82,9 @@ export default function CustomerPanel({ token }: Props) {
     let active = true
     fetchBuildings(token)
       .then((list) => active && setBuildings(list))
+      .catch(() => undefined)
+    fetchServiceArea(token)
+      .then((a) => active && setArea(a))
       .catch(() => undefined)
     const load = () =>
       fetchMyOrders(token)
@@ -119,8 +127,7 @@ export default function CustomerPanel({ token }: Props) {
 
   function useMyLocation() {
     navigator.geolocation?.getCurrentPosition((pos) => {
-      setLat(pos.coords.latitude.toFixed(5))
-      setLon(pos.coords.longitude.toFixed(5))
+      setPoint({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
     })
   }
 
@@ -128,10 +135,14 @@ export default function CustomerPanel({ token }: Props) {
     e.preventDefault()
     if (!vendor || cart.length === 0) return
     setError(null)
+    if (where === 'address' && !point) {
+      setError('Marca no mapa onde entregar.')
+      return
+    }
     const location: OrderLocation =
-      where === 'campus'
+      where === 'campus' || !point
         ? { buildingId: Number(buildingId), room }
-        : { address, latitude: Number(lat), longitude: Number(lon) }
+        : { address, latitude: point.latitude, longitude: point.longitude }
     try {
       const placed = await placeOrder(
         token,
@@ -246,23 +257,18 @@ export default function CustomerPanel({ token }: Props) {
                 </label>
               </div>
             ) : (
-              <div className="row">
-                <label className="wide">
-                  Morada
-                  <input value={address} onChange={(e) => setAddress(e.target.value)} required />
-                </label>
-                <label>
-                  Latitude
-                  <input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} required />
-                </label>
-                <label>
-                  Longitude
-                  <input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} required />
-                </label>
-                <button type="button" className="secondary" onClick={useMyLocation}>
-                  Usar a minha localização
-                </button>
-              </div>
+              <>
+                <div className="row">
+                  <label className="wide">
+                    Morada
+                    <input value={address} onChange={(e) => setAddress(e.target.value)} required />
+                  </label>
+                  <button type="button" className="secondary" onClick={useMyLocation}>
+                    Usar a minha localização
+                  </button>
+                </div>
+                {area && <AddressMapPicker area={area} buildings={buildings} value={point} onChange={setPoint} />}
+              </>
             )}
 
             <label>
