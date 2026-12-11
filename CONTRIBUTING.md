@@ -16,7 +16,7 @@ As regras completas estão no Manual de Qualidade (secções 3 e 4) e, para agen
 Requisitos: Java 21+, Maven 3.9+, Node 22+, Docker.
 
 ```bash
-docker compose up --build          # stack completa em http://localhost:8000
+docker compose up --build          # stack completa em http://localhost
 
 # ou, em desenvolvimento:
 docker compose up -d db broker simulator
