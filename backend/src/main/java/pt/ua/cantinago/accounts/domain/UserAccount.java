@@ -20,6 +20,16 @@ import java.util.Set;
 @Table(name = "users")
 public class UserAccount {
 
+    /** Shortest password accepted for a new account (US1.4, SCRUM-1133). */
+    public static final int MIN_PASSWORD = 8;
+
+    /** Longest name and email, as the columns of the users table (V3). */
+    public static final int MAX_NAME = 100;
+    public static final int MAX_EMAIL = 150;
+
+    /** The email rule for every new account, one at a time or from a CSV (SCRUM-1133). */
+    public static final String EMAIL_REGEX = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -27,6 +37,9 @@ public class UserAccount {
     private String name;
     private String email;
     private String passwordHash;
+
+    /** SCRUM-1133: id of the account that created this one; null for seeded and self-service accounts. */
+    private Long createdBy;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
@@ -73,6 +86,14 @@ public class UserAccount {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public Long getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(Long createdBy) {
+        this.createdBy = createdBy;
     }
 
     public Set<Role> getRoles() {

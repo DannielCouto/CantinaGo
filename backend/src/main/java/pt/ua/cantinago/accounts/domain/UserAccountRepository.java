@@ -12,5 +12,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     List<UserAccount> findAllByOrderByName();
 
+    List<UserAccount> findAllByCreatedByOrderByName(Long createdBy);
+
     List<UserAccount> findByPasswordHashIsNull();
 }

@@ -33,11 +33,14 @@ export interface Session {
 export class ApiError extends Error {
   readonly status: number
   readonly detail?: string
+  /** The whole problem detail, for the extra members some errors carry (e.g. the lines of an import). */
+  readonly problem?: Record<string, unknown>
 
-  constructor(status: number, statusText: string, detail?: string) {
+  constructor(status: number, statusText: string, detail?: string, problem?: Record<string, unknown>) {
     super(detail ?? `${status} ${statusText}`.trim())
     this.status = status
     this.detail = detail
+    this.problem = problem
   }
 }
 
@@ -84,13 +87,14 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
   const res = await fetch(url, init)
   if (!res.ok) {
     if (res.status === 401 && options.token) sessionRefused?.(options.token)
-    let detail: string | undefined
+    let problem: Record<string, unknown> | undefined
     try {
-      detail = ((await res.json()) as { detail?: string }).detail
+      problem = (await res.json()) as Record<string, unknown>
     } catch {
-      detail = undefined
+      problem = undefined
     }
-    throw new ApiError(res.status, res.statusText, detail)
+    const detail = typeof problem?.detail === 'string' ? problem.detail : undefined
+    throw new ApiError(res.status, res.statusText, detail, problem)
   }
   return res
 }
@@ -994,4 +998,41 @@ export interface TechnicalMetrics {
 
 export function fetchTechnicalMetrics(token: string): Promise<TechnicalMetrics> {
   return request<TechnicalMetrics>('/api/kpis/technical', { token })
+}
+
+/** SCRUM-1133: an account created by the manager (operational roles) or the administrator (any role). */
+export interface NewAccount {
+  name: string
+  email: string
+  password: string
+  roles: Role[]
+}
+
+export function createAccount(token: string, account: NewAccount): Promise<User> {
+  return request<User>('/api/users', { method: 'POST', token, body: account })
+}
+
+/** SCRUM-1133: the accounts the logged-in user created. */
+export function fetchCreatedAccounts(token: string): Promise<User[]> {
+  return request<User[]>('/api/users/created', { token })
+}
+
+/** SCRUM-1133: one wrong line of an accounts file; line 0 is the whole file. */
+export interface ImportError {
+  line: number
+  code: string
+  message: string
+}
+
+/** SCRUM-1133: the administrator creates accounts in bulk from a CSV; all or nothing. */
+export function importAccounts(token: string, file: File): Promise<User[]> {
+  const form = new FormData()
+  form.append('file', file)
+  return request<User[]>('/api/users/import', { method: 'POST', token, body: form })
+}
+
+/** The lines of a refused accounts file, when the error is one. */
+export function importErrorsOf(err: unknown): ImportError[] {
+  if (!(err instanceof ApiError) || !Array.isArray(err.problem?.errors)) return []
+  return err.problem.errors as ImportError[]
 }

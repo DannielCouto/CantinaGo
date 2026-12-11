@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,7 +12,7 @@ import pt.ua.cantinago.accounts.domain.Role;
 import pt.ua.cantinago.accounts.domain.UserAccount;
 import pt.ua.cantinago.accounts.domain.UserAccountRepository;
 
-/** Accounts and roles (US1.1, US1.4). */
+/** Accounts and roles (US1.1, US1.4, SCRUM-1133). */
 @Service
 public class AccountService {
 
@@ -58,14 +59,32 @@ public class AccountService {
         return users.findAllByOrderByName().stream().filter(u -> u.hasRole(role)).toList();
     }
 
+    /**
+     * Creates an account that can log in straight away (US1.4, SCRUM-1133). The administrator gives
+     * any role; anyone else (the manager, by SecurityConfig) only the operational ones.
+     */
     @Transactional
-    public UserAccount createUser(String name, String email, String password, Set<Role> roles) {
+    public UserAccount createUser(long creatorId, String name, String email, String password, Set<Role> roles) {
+        UserAccount creator = users.findById(creatorId).orElseThrow(() -> new UserNotFoundException(creatorId));
+        if (!creator.hasRole(Role.ADMIN)) {
+            Set<Role> refused = roles.stream().filter(r -> !Role.OPERATIONAL.contains(r)).collect(Collectors.toSet());
+            if (!refused.isEmpty()) {
+                throw new RoleNotAssignableException(refused);
+            }
+        }
         if (users.existsByEmailIgnoreCase(email)) {
             throw new EmailTakenException(email);
         }
         UserAccount user = new UserAccount(name, email, roles);
         user.setPasswordHash(passwords.encode(password));
+        user.setCreatedBy(creatorId);
         return users.save(user);
+    }
+
+    /** SCRUM-1133: the accounts the given user created, by name. */
+    @Transactional(readOnly = true)
+    public List<UserAccount> accountsCreatedBy(long creatorId) {
+        return users.findAllByCreatedByOrderByName(creatorId);
     }
 
     @Transactional
