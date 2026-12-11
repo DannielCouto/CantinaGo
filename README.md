@@ -184,12 +184,12 @@ O simulador publica leituras de bateria das 30 e-bikes; o backend atualiza o est
 mostra só as e-bikes reserváveis (BR1: disponível e bateria ≥ 20 %), atualizada a cada 5 s.
 
 ```bash
-docker compose up --build   # http://localhost:8000 (frontend) · http://localhost:8080/actuator/health
+docker compose up --build   # http://localhost (frontend) · http://localhost:8080/actuator/health
 ```
 
 | Contentor   | Tecnologia                         | Porta |
 |-------------|------------------------------------|-------|
-| `frontend`  | React + Vite, servido por Nginx    | 8000  |
+| `frontend`  | React + Vite, servido por Nginx    | 80    |
 | `backend`   | Spring Boot 4, Java 21             | 8080  |
 | `db`        | PostgreSQL 16 (Flyway + dados de referência) | — |
 | `broker`    | Eclipse Mosquitto (MQTT)           | 1883  |

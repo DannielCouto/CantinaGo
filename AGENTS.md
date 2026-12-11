@@ -29,7 +29,7 @@ cd backend && mvn verify          # unit (*Test, Surefire) + integration/Cucumbe
 cd backend && mvn test            # unit tests only, no Docker
 cd frontend && npm ci && npm test # Vitest (needs Node >= 22.19, e.g. `nvm use 22`)
 cd frontend && npm run lint       # oxlint
-docker compose up --build         # full stack at http://localhost:8000
+docker compose up --build         # full stack at http://localhost (FRONTEND_PORT=8000 if port 80 is taken)
 # Production: .github/workflows/cd.yml publishes the images to GHCR and deploys docker-compose.prod.yml (README, "Entrega contínua")
 ```
 

@@ -246,6 +246,22 @@ describe('Spaces (SCRUM-574)', () => {
     expect(screen.queryByRole('region', { name: 'Pagamentos aos estafetas' })).not.toBeInTheDocument()
   })
 
+  it('shows the service manager the delivery rules (SCRUM-53)', () => {
+    logIn('Marta Ribeiro', ['MANAGER'])
+
+    render(<App />)
+
+    expect(screen.getByRole('region', { name: 'Regras dos pedidos' })).toBeInTheDocument()
+  })
+
+  it.each<Role>(['OPERATOR', 'ADMIN'])('hides the delivery rules from %s (SCRUM-53)', (role) => {
+    logIn('Sofia Martins', [role])
+
+    render(<App />)
+
+    expect(screen.queryByRole('region', { name: 'Regras dos pedidos' })).not.toBeInTheDocument()
+  })
+
   it.each<Role>(['MANAGER', 'ADMIN'])('shows %s the couriers expected per hour (SCRUM-46)', (role) => {
     logIn('Marta Ribeiro', [role])
 

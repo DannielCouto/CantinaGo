@@ -4,6 +4,7 @@ import {
   fetchFleet,
   fetchStations,
   registerEBike,
+  registerStation,
   type EBikeStatus,
   type EBikeType,
   type FleetEBike,
@@ -61,6 +62,8 @@ export default function FleetPanel({ token, canManage }: Props) {
   const [code, setCode] = useState('')
   const [type, setType] = useState<EBikeType>('NORMAL')
   const [stationId, setStationId] = useState('')
+  const [station, setStation] = useState({ name: '', latitude: '', longitude: '', capacity: '' })
+  const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Bumped on every local change to the fleet; a list asked for before it is stale.
   const fleetVersion = useRef(0)
@@ -113,6 +116,25 @@ export default function FleetPanel({ token, canManage }: Props) {
     }
   }
 
+  async function addStation(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setStatus(null)
+    try {
+      const saved = await registerStation(token, {
+        name: station.name.trim(),
+        latitude: Number(station.latitude),
+        longitude: Number(station.longitude),
+        capacity: Number(station.capacity),
+      })
+      setStations((list) => [...list.filter((s) => s.id !== saved.id), saved])
+      setStation({ name: '', latitude: '', longitude: '', capacity: '' })
+      setStatus(`Estação ${saved.name} registada, com ${saved.capacity} lugares.`)
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
   const shown = (bikes ?? []).filter((b) => !stationFilter || String(b.stationId) === stationFilter)
 
   return (
@@ -158,6 +180,57 @@ export default function FleetPanel({ token, canManage }: Props) {
           </label>
           <button type="submit">Registar e-bike</button>
         </form>
+      )}
+
+      {canManage && (
+        <form className="register" onSubmit={addStation} aria-label="Registar estação">
+          <label>
+            Nome da estação
+            <input value={station.name} onChange={(e) => setStation({ ...station, name: e.target.value })} required />
+          </label>
+          <label>
+            Latitude
+            <input
+              type="number"
+              min="-90"
+              max="90"
+              step="any"
+              value={station.latitude}
+              onChange={(e) => setStation({ ...station, latitude: e.target.value })}
+              required
+            />
+          </label>
+          <label>
+            Longitude
+            <input
+              type="number"
+              min="-180"
+              max="180"
+              step="any"
+              value={station.longitude}
+              onChange={(e) => setStation({ ...station, longitude: e.target.value })}
+              required
+            />
+          </label>
+          <label>
+            Lugares
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={station.capacity}
+              onChange={(e) => setStation({ ...station, capacity: e.target.value })}
+              required
+            />
+          </label>
+          <button type="submit">Registar estação</button>
+        </form>
+      )}
+
+      {status && (
+        <p role="status" className="ok">
+          {status}
+        </p>
       )}
 
       <label className="station-filter">
