@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -61,6 +61,8 @@ jobs:
   sonar:
     name: SonarQube Cloud analysis (backend + frontend)
     # One SonarQube Cloud project for the whole monorepo (sonar-project.properties at the root).
+    # PRs and main only: what reaches dev was already analysed in its PR.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     env:
@@ -159,8 +161,8 @@ jobs:
 
   xray:
     name: Import test results into Xray
-    # One Test Execution per push to main, so PR runs don't flood Jira.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # One import per push to dev, so PR runs don't flood Jira and main doesn't repeat the same results.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     needs: backend
     env:
