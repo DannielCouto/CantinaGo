@@ -221,12 +221,12 @@ português) e `npm test` em `frontend/`. Ver [CONTRIBUTING.md](CONTRIBUTING.md) 
 
 ## Entrega contínua (CD)
 
-O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até produção:
+O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até ao ambiente de deploy, que corre o ramo `dev`:
 
-1. **publish**: quando a CI passa no `main` (ou numa tag de iteração `iter*`/`final*`), constrói as
+1. **publish**: quando a CI passa num push para `dev` (ou numa tag de iteração `iter*`/`final*`), constrói as
    imagens do backend, do frontend e do simulador, analisa-as com o Trivy e publica-as no GitHub
    Container Registry como `ghcr.io/dannielcouto/cantinago-<serviço>`, com a tag do commit (SHA),
-   `latest` no `main` e a tag Git nas entregas de iteração (Quality Manual 4.4).
+   `latest` no `dev` e a tag Git nas entregas de iteração (Quality Manual 4.4).
 2. **deploy**: no servidor de produção, através de um *self-hosted runner*, arranca essa versão com
    [`docker-compose.prod.yml`](docker-compose.prod.yml) e faz um smoke test. Só a porta 80 (Nginx,
    que também encaminha `/api`) fica aberta; a base de dados, o backend e o broker ficam na rede
@@ -247,6 +247,9 @@ O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até 
 Até `DEPLOY_ENABLED` existir, o CD só publica as imagens; o deploy fica desligado para não ficar à
 espera de um runner que ainda não existe.
 
+O GitHub usa a cópia do `cd.yml` que está no `main` para os deploys automáticos: uma alteração a esse
+ficheiro só tem efeito depois de chegar ao `main`.
+
 ### Rollback
 
 Actions → CD → *Run workflow*, com `image_tag` igual a um SHA ou tag de iteração já publicado: o
@@ -257,7 +260,8 @@ deploy arranca essa versão sem construir nada.
 Usamos dois ramos permanentes:
 
 - `main`: versão estável.
-- `dev`: integração das features.
+- `dev`: integração das features. Cada push (merge de um PR) importa os resultados dos testes no
+  Xray e, com a CI verde, é publicado no ambiente de deploy.
 
 1. Cria o ramo da feature a partir de `dev`: `feature/SCRUM-XX-short-name`.
 2. Abre o PR da feature para `dev`.

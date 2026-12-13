@@ -32,7 +32,7 @@ cd frontend && npm ci && npm test # Vitest (needs Node >= 22.19, e.g. `nvm use 2
 cd frontend && npm run lint       # oxlint
 docker compose up --build         # full stack at http://localhost (FRONTEND_PORT=8000 if port 80 is taken)
 cd e2e && npm ci && npx playwright install chromium && npx playwright test  # E2E + axe against a running stack (E2E_BASE_URL)
-# Production: .github/workflows/cd.yml publishes the images to GHCR and deploys docker-compose.prod.yml (README, "Entrega contínua")
+# Production runs `dev`: after a green CI there, .github/workflows/cd.yml publishes the images to GHCR and deploys docker-compose.prod.yml (README, "Entrega contínua")
 # k6 load tests against the SLOs: see k6/README.md
 ```
 
@@ -51,7 +51,7 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test  # E2
 - Gherkin features carry the Jira story key (e.g. `@SCRUM-7`) and scenarios the rule tag (`@BRx`).
   **Every scenario must also carry its Xray Test key tag** (e.g. `@BR1 @SCRUM-66`); an untagged
   scenario never gets a result in Xray. Features are the source of truth for acceptance; CI imports
-  results into Xray (project `SCRUM`) on every push to `main`. See [Xray](#xray).
+  results into Xray (project `SCRUM`) on every push to `dev`. See [Xray](#xray).
 - Time-dependent logic uses the injected `java.time.Clock`, never `Instant.now()` directly.
 - Test data is synthetic. Never put real personal data, secrets or credentials in code, tests,
   config or prompts.
@@ -59,7 +59,7 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test  # E2
 ## Xray
 
 Jira site `cantinago.atlassian.net`, project `SCRUM`. The CI job "Import test results into Xray"
-runs only on pushes to `main` and needs the repo secrets `XRAY_CLIENT_ID` and `XRAY_CLIENT_SECRET`
+runs only on pushes to `dev` and needs the repo secrets `XRAY_CLIENT_ID` and `XRAY_CLIENT_SECRET`
 (set them in GitHub → Settings → Secrets and variables → Actions). On each run it:
 
 1. imports the `.feature` files (`/import/feature`), which creates or updates one Xray Test per
@@ -73,14 +73,14 @@ passes in CI.
 
 For a new scenario:
 
-1. Merge it; the next `main` run creates its Test (the key is in the job log and in Jira, linked to
+1. Merge it into `dev`; that `dev` run creates its Test (the key is in the job log and in Jira, linked to
    the story with "is tested by").
 2. Straight away, open a follow-up PR into `dev` that tags the scenario with that key
    (`@BR1 @SCRUM-66`), on the same line as its other tags.
-3. After that PR reaches `main`, check the story's Test Coverage panel in Jira: the Test shows PASS.
+3. After that PR is merged into `dev`, check the story's Test Coverage panel in Jira: the Test shows PASS.
 
-Before merging `dev` into `main`, check that no scenario lacks a Test key, except the new ones
-from step 1. Unit and integration tests (JUnit) are matched by name and need no tags.
+Before merging `dev` into `main`, check that no scenario lacks a Test key: the `dev` runs
+have already created them all. Unit and integration tests (JUnit) are matched by name and need no tags.
 
 The story tagged on a feature must be a coverable work type in Xray (Settings → Test Coverage:
 currently Épico, História, Tarefa); otherwise the import fails with "is not a coverable issue".
