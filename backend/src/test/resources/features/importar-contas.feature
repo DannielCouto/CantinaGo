@@ -2,6 +2,7 @@
 @SCRUM-1133
 Funcionalidade: O administrador cria contas em massa a partir de um ficheiro CSV
 
+  @SCRUM-1146
   Cenário: O administrador importa as contas de um ficheiro CSV
     Dado que "admin@ua.test" entrou na aplicação
     Quando carrega o ficheiro de contas
@@ -15,6 +16,7 @@ Funcionalidade: O administrador cria contas em massa a partir de um ficheiro CSV
     E "carlos.dias@ua.test" tem os papéis "STAFF, COURIER"
     E "rita.nunes@ua.test" consegue entrar com a palavra-passe "pw-rita-001"
 
+  @SCRUM-1144
   Cenário: Um ficheiro com erros não cria nenhuma conta
     Dado que "admin@ua.test" entrou na aplicação
     Quando carrega o ficheiro de contas
@@ -29,6 +31,7 @@ Funcionalidade: O administrador cria contas em massa a partir de um ficheiro CSV
     E a importação indica o erro "EMAIL_TAKEN" na linha 4
     E a conta "rita.nunes@ua.test" não existe
 
+  @SCRUM-1145
   Cenário: O gestor não pode importar contas em massa
     Dado que "marta@ua.test" entrou na aplicação
     Quando carrega o ficheiro de contas
