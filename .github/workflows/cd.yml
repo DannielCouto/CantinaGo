@@ -2,12 +2,15 @@ name: CD
 
 # Continuous delivery (SCRUM-1132, Quality Manual 4.2 and 4.4).
 #
-# publish: after the CI passes on main (or for an iteration tag), builds the images, scans them with
+# publish: after the CI passes on dev (or for an iteration tag), builds the images, scans them with
 #          Trivy and pushes them to GHCR as ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus
-#          :latest on main and :<tag> for iter1, iter2, ..., final_v1.
+#          :latest on dev and :<tag> for iter1, iter2, ..., final_v1.
 # deploy:  runs on the production server through a self-hosted runner (label cantinago-production)
 #          and starts that SHA with docker-compose.prod.yml. Off until the repository variable
 #          DEPLOY_ENABLED is "true", so the workflow does not wait for a runner that does not exist.
+#
+# GitHub runs workflow_run workflows from the copy of this file on main: a change to it only applies
+# to the automatic deploys of dev after it reaches main.
 #
 # Rollback or redeploy: run the workflow by hand with an image tag that is already in GHCR.
 
@@ -15,7 +18,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [dev]
   push:
     tags: ['iter*', 'final*']
   workflow_dispatch:
@@ -35,9 +38,12 @@ concurrency:
 jobs:
   publish:
     name: Build, scan and publish the images (GHCR)
-    # Only a green CI on main, an iteration tag, or a manual run that asks for a new build.
+    # Only a green CI on a push to dev, an iteration tag, or a manual run that asks for a new build.
+    # The branch filter above also matches PRs whose source branch is called dev (dev -> main, or a
+    # fork's dev), so check the event too: code from a fork must never reach the production server.
     if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push') ||
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.image_tag == '')
     runs-on: ubuntu-latest
