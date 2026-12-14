@@ -33,7 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: cd-${{ github.ref }}
+  # GitHub keeps one waiting run per group. The CI of a dev -> main PR also triggers this workflow:
+  # with the event in the group, that run (which skips its jobs) cannot replace a waiting deploy.
+  group: cd-${{ github.event.workflow_run.event || github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
