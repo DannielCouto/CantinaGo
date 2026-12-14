@@ -237,6 +237,9 @@ O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até 
    [`docker-compose.prod.yml`](docker-compose.prod.yml) e faz um smoke test. Só a porta 80 (Nginx,
    que também encaminha `/api`) fica aberta; a base de dados, o backend e o broker ficam na rede
    interna do Docker. O volume da base de dados mantém-se entre deploys.
+   No fim corre os testes k6 do SLO4 e do SLO2, que não deixam dados. Se um falhar, o workflow fica
+   vermelho mas a versão nova continua a correr: ver o log e, se for preciso, fazer rollback. O SLO2
+   entra como `admin@ua.test`, por isso o secret `DEMO_PASSWORD` tem de ser a palavra-passe dessa conta.
 
 ### Preparar o servidor (uma vez)
 

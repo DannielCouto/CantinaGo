@@ -62,6 +62,13 @@ Com o k6 instalado localmente: `cd k6 && k6 run slo1-reservations.js` (por omiss
 O resumo de cada execução fica em `k6/results/<script>.json`, sem os dados da preparação
 (`setup_data`), que incluem os tokens de sessão das contas de teste.
 
+### Quando correr
+
+- **Depois de cada deploy:** o `cd.yml` corre o SLO4 e o SLO2 no próprio servidor. Os tempos não incluem
+  a rede, por isso não se comparam com os de [`RESULTS.md`](RESULTS.md); servem para detetar regressões.
+- **Antes de cada entrega:** os quatro, à mão. O SLO1 e o SLO3 criam contas, reservas e encomendas que
+  ficam na base de dados e alteram os indicadores do mês, por isso não correm em cada deploy.
+
 No ambiente de deploy o simulador já corre com `TICK_SECONDS=3` (`docker-compose.prod.yml`).
 
 ## Resultados
