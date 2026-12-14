@@ -227,10 +227,14 @@ public class FleetService {
         return new BikeRef(bike.getId(), bike.getCode(), bike.getType(), station == null ? null : station.getId());
     }
 
-    /** US7.9: telemetry keeps the fleet state in line with reality. Unknown codes are ignored. */
+    /**
+     * US7.9: telemetry keeps the fleet state in line with reality. Unknown codes are ignored. Locks the
+     * row like every other change: saving the bike writes all its columns, so a reading taken from an
+     * old copy would undo a reservation or a use that ended meanwhile.
+     */
     @Transactional
     public boolean applyTelemetry(String code, int battery, Double lat, Double lon, Boolean locked, Instant at) {
-        Optional<EBike> bike = ebikes.findByCode(code);
+        Optional<EBike> bike = ebikes.findByCodeForUpdate(code);
         if (bike.isEmpty()) {
             log.warn("Telemetry for unknown e-bike {}", code);
             return false;

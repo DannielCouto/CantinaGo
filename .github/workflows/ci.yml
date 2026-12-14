@@ -58,6 +58,19 @@ jobs:
           name: frontend-coverage
           path: frontend/coverage/lcov.info
 
+  simulator:
+    name: Simulator (unit tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the dependencies
+        run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -r requirements.txt
+      - name: Test
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest -v'
+
   sonar:
     name: SonarQube Cloud analysis (backend + frontend)
     # One SonarQube Cloud project for the whole monorepo (sonar-project.properties at the root).

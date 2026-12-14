@@ -25,6 +25,11 @@ SEED = os.getenv("SEED")
 # Chance per reading of a fault event; 0.0005 with 30 bikes every 5 s is about one every 6 min.
 FAULT_PROBABILITY = float(os.getenv("FAULT_PROBABILITY", "0.0005"))
 FAULTS = ("battery", "brakes", "tyre", "light")
+# Chance per reading that a docked bike leaves and that a riding one docks. A ride drains 2.5 % per
+# reading and a dock charges 1 %, so bikes must ride well under 2/7 of the time: with these values
+# they ride 23 % of it. At equal chances the whole fleet ends up below the BR1 minimum.
+RIDE_START_PROBABILITY = 0.03
+RIDE_END_PROBABILITY = 0.1
 
 running = True
 
@@ -46,7 +51,7 @@ def step(bike, rng):
         bike["battery"] = max(0, bike["battery"] - rng.randint(1, 4))
     else:
         bike["battery"] = min(100, bike["battery"] + rng.randint(0, 2))
-    if rng.random() < 0.1:
+    if rng.random() < (RIDE_END_PROBABILITY if bike["riding"] else RIDE_START_PROBABILITY):
         bike["riding"] = not bike["riding"]
 
 

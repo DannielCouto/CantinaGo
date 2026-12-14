@@ -35,6 +35,10 @@ services:
   simulator:
     <<: *image-defaults
     image: ${IMAGE_PREFIX:-ghcr.io/dannielcouto/cantinago}-simulator:${IMAGE_TAG:-latest}
+    environment:
+      TICK_SECONDS: ${TICK_SECONDS:-3} # 30 e-bikes every 3 s: the 10 readings/s of SLO2
+      # No random faults: nobody closes their tickets here, so the whole fleet ended up in maintenance.
+      FAULT_PROBABILITY: ${FAULT_PROBABILITY:-0}
 
   frontend:
     <<: *image-defaults

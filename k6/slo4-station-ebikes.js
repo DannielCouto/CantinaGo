@@ -3,7 +3,7 @@
 // Anyone can look up the reservable e-bikes of a station (BR1), with or without a type filter.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { BASE_URL, concurrentUsers, expectStatus, summaryTo } from './lib.js';
+import { BASE_URL, concurrentUsers, stationsWithEBikes, summaryTo } from './lib.js';
 
 const USERS = 50;
 const FILTERS = ['', '?type=NORMAL', '?type=CARGO'];
@@ -17,8 +17,7 @@ export const options = {
 };
 
 export function setup() {
-  const stations = expectStatus(http.get(`${BASE_URL}/api/stations`), 200, 'list stations').json();
-  return { stationIds: stations.map((s) => s.id) };
+  return { stationIds: stationsWithEBikes() };
 }
 
 export default function (data) {

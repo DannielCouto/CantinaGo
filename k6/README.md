@@ -14,6 +14,10 @@ Cada teste sobe a carga em 15 s, mantém-na durante `HOLD` (1 min por omissão) 
 Todos exigem também que mais de 99 % das verificações passem, para que respostas rápidas mas
 erradas (401, 500) não contem como sucesso.
 
+O SLO1 e o SLO4 precisam de e-bikes reserváveis. Se nenhuma estação tiver uma, a preparação falha e o
+k6 termina com o código 107, antes de criar contas: as respostas seriam listas vazias e o teste
+passaria sem medir nada. Nesse caso ignorar as linhas PASS do resumo.
+
 ## O que cada teste faz
 
 - **SLO1:** cada utilizador virtual é um estafeta (cada estafeta só pode ter uma reserva ativa).
@@ -55,8 +59,23 @@ Com o k6 instalado localmente: `cd k6 && k6 run slo1-reservations.js` (por omiss
 | `HOLD` | `1m` | Tempo com a carga máxima |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `admin@ua.test`, `cantinago` | Administrador que cria as contas de teste (num deploy partilhado, passar as credenciais desse ambiente) |
 
-O resumo de cada execução fica em `k6/results/<script>.json`.
+O resumo de cada execução fica em `k6/results/<script>.json`, sem os dados da preparação
+(`setup_data`), que incluem os tokens de sessão das contas de teste.
+
+### Quando correr
+
+- **Depois de cada deploy:** o `cd.yml` corre o SLO4 e o SLO2 no próprio servidor. Os tempos não incluem
+  a rede, por isso não se comparam com os de [`RESULTS.md`](RESULTS.md); servem para detetar regressões.
+- **Antes de cada entrega:** os quatro, em Actions → *Load tests* → *Run workflow*
+  ([`load-tests.yml`](../.github/workflows/load-tests.yml)). Correm também no servidor; não usar durante
+  uma demonstração. O SLO1 e o SLO3 criam contas, reservas e encomendas, por isso não correm em cada
+  deploy; no fim, mesmo que um teste falhe, [`cleanup.sh`](cleanup.sh) apaga-as.
+
+Quem correr o SLO1 ou o SLO3 de outra máquina tem de limpar os dados no servidor, com
+`COMPOSE_PROJECT_NAME=cantinago-prod k6/cleanup.sh`. Numa stack local basta `k6/cleanup.sh`.
+
+No ambiente de deploy o simulador já corre com `TICK_SECONDS=3` (`docker-compose.prod.yml`).
 
 ## Resultados
 
-Ver [`RESULTS.md`](RESULTS.md).
+Ver [`RESULTS.md`](RESULTS.md): ambiente de deploy (`results/deploy/`) e stack local (`results/`).

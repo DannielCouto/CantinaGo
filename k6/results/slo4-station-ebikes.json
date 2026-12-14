@@ -216,15 +216,6 @@
       "contains": "default"
     }
   },
-  "setup_data": {
-    "stationIds": [
-      1,
-      2,
-      3,
-      4,
-      5
-    ]
-  },
   "root_group": {
     "path": "",
     "id": "d41d8cd98f00b204e9800998ecf8427e",
@@ -235,14 +226,14 @@
         "id": "5c0f8025f7e0b6654089e5b00e950f1a",
         "groups": [],
         "checks": [
-            {
-              "name": "list stations: 200",
-              "path": "::setup::list stations: 200",
-              "id": "a2df1e9e6f37cb66aa31108c11f3b649",
-              "passes": 1,
-              "fails": 0
-            }
-          ]
+          {
+            "name": "list stations: 200",
+            "path": "::setup::list stations: 200",
+            "id": "a2df1e9e6f37cb66aa31108c11f3b649",
+            "passes": 1,
+            "fails": 0
+          }
+        ]
       }
     ],
     "checks": [

@@ -74,12 +74,34 @@ export function expectStatus(res, status, what) {
   return res;
 }
 
-/** Writes the k6 summary as JSON next to the scripts, besides the usual text on the console. */
+/**
+ * Ids of the stations. Fails the setup when no station has a reservable e-bike: the API would only
+ * answer empty lists, and the test would pass without measuring anything.
+ */
+export function stationsWithEBikes() {
+  const ids = expectStatus(http.get(`${BASE_URL}/api/stations`), 200, 'list stations').json().map((s) => s.id);
+  const reservable = ids
+    .map((id) => expectStatus(http.get(`${BASE_URL}/api/stations/${id}/ebikes`), 200, 'list e-bikes').json().length)
+    .reduce((total, n) => total + n, 0);
+  if (reservable === 0) {
+    fail('no station has a reservable e-bike (BR1: available, battery at or above the minimum)');
+  }
+  console.log(`${reservable} reservable e-bikes at the start`);
+  return ids;
+}
+
+/**
+ * Writes the k6 summary as JSON next to the scripts, besides the usual text on the console. Leaves
+ * out what setup() returned: it has the login tokens of the test accounts.
+ */
 export function summaryTo(name) {
-  return (data) => ({
-    [`results/${name}.json`]: JSON.stringify(data, null, 2),
-    stdout: textSummary(data),
-  });
+  return (data) => {
+    const { setup_data: _, ...summary } = data;
+    return {
+      [`results/${name}.json`]: JSON.stringify(summary, null, 2),
+      stdout: textSummary(data),
+    };
+  };
 }
 
 /** One line per threshold: PASS or FAIL, the metric, the threshold and the measured values. */
