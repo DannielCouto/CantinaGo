@@ -66,8 +66,13 @@ O resumo de cada execução fica em `k6/results/<script>.json`, sem os dados da 
 
 - **Depois de cada deploy:** o `cd.yml` corre o SLO4 e o SLO2 no próprio servidor. Os tempos não incluem
   a rede, por isso não se comparam com os de [`RESULTS.md`](RESULTS.md); servem para detetar regressões.
-- **Antes de cada entrega:** os quatro, à mão. O SLO1 e o SLO3 criam contas, reservas e encomendas que
-  ficam na base de dados e alteram os indicadores do mês, por isso não correm em cada deploy.
+- **Antes de cada entrega:** os quatro, em Actions → *Load tests* → *Run workflow*
+  ([`load-tests.yml`](../.github/workflows/load-tests.yml)). Correm também no servidor; não usar durante
+  uma demonstração. O SLO1 e o SLO3 criam contas, reservas e encomendas, por isso não correm em cada
+  deploy; no fim, mesmo que um teste falhe, [`cleanup.sh`](cleanup.sh) apaga-as.
+
+Quem correr o SLO1 ou o SLO3 de outra máquina tem de limpar os dados no servidor, com
+`COMPOSE_PROJECT_NAME=cantinago-prod k6/cleanup.sh`. Numa stack local basta `k6/cleanup.sh`.
 
 No ambiente de deploy o simulador já corre com `TICK_SECONDS=3` (`docker-compose.prod.yml`).
 

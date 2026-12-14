@@ -172,20 +172,8 @@ jobs:
         run: docker image prune -f
       - name: Load tests that leave no data behind (k6, SLO4 and SLO2)
         # The release is already running: a failure here turns the run red but does not roll it back.
-        # SLO1 and SLO3 create accounts and orders, so they run by hand before a delivery (k6/README.md).
+        # SLO1 and SLO3 create accounts and orders, so they run in load-tests.yml, before a delivery.
         timeout-minutes: 10
         env:
           ADMIN_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
-        run: |
-          status=0
-          for slo in slo4-station-ebikes slo2-telemetry; do
-            echo "::group::$slo"
-            docker run --rm --user "$(id -u)" --network "${COMPOSE_PROJECT_NAME}_default" \
-              -e BASE_URL=http://frontend -e ADMIN_PASSWORD -v "$PWD/k6:/scripts" -w /scripts \
-              grafana/k6:2.3.0 run --quiet --no-usage-report "$slo.js" || status=1
-            echo "::endgroup::"
-          done
-          if [ "$status" -ne 0 ]; then
-            echo "::error::A k6 test failed (SLO not met, or not measurable). The release stays deployed: see the k6 output above."
-          fi
-          exit $status
+        run: k6/run.sh slo4-station-ebikes slo2-telemetry
