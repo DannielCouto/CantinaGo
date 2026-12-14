@@ -1,0 +1,41 @@
+name: Load tests
+
+# The four k6 tests of the SLOs (Product Specs 4.2) against the deployed environment, run by hand
+# before a delivery: Actions -> Load tests -> Run workflow. They run on the server itself, through
+# the self-hosted runner, and the accounts, orders and reservations they create are deleted at the
+# end, also when a test fails. Avoid running it during a demo: it puts load on the site.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-tests
+  cancel-in-progress: false
+
+jobs:
+  k6:
+    name: SLO1 to SLO4 (k6)
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, cantinago-production]
+    environment: production # for the DEMO_PASSWORD secret
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: cantinago-prod # the same as in cd.yml
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the tests
+        env:
+          ADMIN_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: k6/run.sh slo4-station-ebikes slo1-reservations slo3-orders slo2-telemetry
+      - name: Delete the test data
+        if: always()
+        run: k6/cleanup.sh
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-results
+          path: k6/results/*.json
