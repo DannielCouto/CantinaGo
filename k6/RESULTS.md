@@ -1,14 +1,36 @@
 # Resultados dos testes de carga k6 (SCRUM-1134)
 
-Execução de 2026-12-11, com a stack completa (`docker compose`) num portátil de desenvolvimento
-(WSL2, 16 CPUs lógicos, 16 GB de RAM), k6 v2.3.0 a correr num contentor na mesma rede Docker.
-**Não é um ambiente de produção:** cliente e servidor partilham a máquina e não há latência de
-rede real, por isso estes números mostram que a aplicação cumpre os SLOs com folga, não o
-desempenho de um deploy. Quando houver ambiente de deploy, repetir os testes contra ele
-(`BASE_URL`, ver [README](README.md)).
+Os 4 SLOs passam no ambiente de deploy e numa stack local. Cada teste: 15 s a subir a carga, 1 min
+com a carga máxima, 5 s a descer (o SLO2 não tem subida: observa o simulador durante 1 min).
 
-Cada teste: 15 s a subir a carga, 1 min com a carga máxima, 5 s a descer. Os resumos completos
-estão em [`results/`](results/).
+## Ambiente de deploy (2026-12-14)
+
+Execução contra `http://deti-tqs-23.ua.pt:8000` (VM do departamento), com a versão `24af4ff` do
+`dev`, entre as 16:11 e as 16:18 UTC. O k6 v2.3.0 correu num PC ligado à rede da UA por VPN,
+por isso os tempos dos pedidos **incluem a rede** (o pedido mais rápido ao SLO4 demorou 12 ms).
+Resumos completos em [`results/deploy/`](results/deploy/).
+
+| SLO | Alvo | Carga | Resultado | Pedidos | Verificações | Estado |
+|---|---|---|---|---|---|---|
+| SLO1 | p95 `POST /api/reservations` < 500 ms | 50 VUs | p95 = 30,5 ms (máx. 258,2 ms) | 9 940 (3 329 iterações) | 100 % | PASS |
+| SLO2 | Atraso leitura → estado < 5 s | 10 leituras/s | p95 = 200 ms, ritmo medido 10,0 leituras/s | 14 (leituras dos KPIs) | 100 % | PASS |
+| SLO3 | p95 `POST /api/orders` < 800 ms, erros < 1 % | 100 VUs | p95 = 26,3 ms (máx. 153,2 ms), 0 % de erros em 3 495 pedidos | 7 110 (3 495 iterações) | 100 % | PASS |
+| SLO4 | p95 `GET /api/stations/{id}/ebikes` < 300 ms | 50 VUs | p95 = 24,1 ms (máx. 53,1 ms) | 3 469 | 100 % | PASS |
+
+- **E-bikes:** havia 23 reserváveis no início do SLO4 e 24 no início do SLO1. No SLO1, 3 224 das
+  3 329 reservas foram aceites e 105 receberam 409 (a e-bike foi reservada por outro estafeta).
+- **Execução anulada:** uma primeira execução do SLO4, a 2026-12-13, não conta: todas as
+  respostas eram listas vazias. No dia seguinte as 30 e-bikes do deploy estavam em manutenção, por
+  avarias simuladas cujos tickets ninguém fechava. Desde então o SLO1 e o SLO4 falham se não houver
+  e-bikes reserváveis, e o simulador do deploy não gera avarias.
+
+## Stack local (2026-12-11)
+
+Stack completa (`docker compose`) num portátil de desenvolvimento
+(WSL2, 16 CPUs lógicos, 16 GB de RAM), k6 v2.3.0 a correr num contentor na mesma rede Docker.
+Cliente e servidor partilham a máquina e não há latência de rede real, por isso estes números mostram
+que a aplicação cumpre os SLOs com folga, não o desempenho de um deploy. Os resumos completos estão em
+[`results/`](results/).
 
 | SLO | Alvo | Carga | Resultado | Pedidos | Verificações | Estado |
 |---|---|---|---|---|---|---|
@@ -17,7 +39,7 @@ estão em [`results/`](results/).
 | SLO3 | p95 `POST /api/orders` < 800 ms, erros < 1 % | 100 VUs | p95 = 4,6 ms (máx. 11,9 ms), 0 % de erros em 1 189 pedidos | 2 485 (1 089 iterações) | 100 % | PASS |
 | SLO4 | p95 `GET /api/stations/{id}/ebikes` < 300 ms | 50 VUs | p95 = 3,5 ms (máx. 20,9 ms) | 3 532 | 100 % | PASS |
 
-## Notas
+### Notas
 
 - **SLO2:** o atraso é medido pelo backend (US11.4) e lido de `GET /api/kpis/technical`. O ritmo
   de 9,7 leituras/s (alvo ≥ 9,5) confirma que o simulador estava mesmo a 10 leituras/s
@@ -25,7 +47,7 @@ estão em [`results/`](results/).
 - **SLO3:** 1 189 encomendas para 1 089 iterações completas: as restantes ficaram a meio quando a
   carga desceu. Os cancelamentos não contam para o p95 nem para a taxa de erros do SLO.
 
-## Verificação negativa
+### Verificação negativa
 
 Para confirmar que os *thresholds* falham quando o SLO não é cumprido, correram-se duas variantes
 que terminaram com o código 99 (FAIL), como esperado:

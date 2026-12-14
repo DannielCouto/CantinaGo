@@ -66,4 +66,4 @@ No ambiente de deploy o simulador já corre com `TICK_SECONDS=3` (`docker-compos
 
 ## Resultados
 
-Ver [`RESULTS.md`](RESULTS.md).
+Ver [`RESULTS.md`](RESULTS.md): ambiente de deploy (`results/deploy/`) e stack local (`results/`).

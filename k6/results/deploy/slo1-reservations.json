@@ -1,0 +1,271 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [
+      {
+        "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+        "groups": [],
+        "checks": [
+            {
+              "path": "::setup::list stations: 200",
+              "id": "a2df1e9e6f37cb66aa31108c11f3b649",
+              "passes": 1,
+              "fails": 0,
+              "name": "list stations: 200"
+            },
+            {
+              "id": "1d96f9c22bcde7f581cc2cd1a5b9e6ac",
+              "passes": 5,
+              "fails": 0,
+              "name": "list e-bikes: 200",
+              "path": "::setup::list e-bikes: 200"
+            }
+          ],
+        "name": "setup",
+        "path": "::setup"
+      }
+    ],
+    "checks": [
+      {
+        "passes": 3329,
+        "fails": 0,
+        "name": "list e-bikes: 200",
+        "path": "::list e-bikes: 200",
+        "id": "f7166193382fa4692c75e3f5316b8d1c"
+      },
+      {
+        "path": "::reserve: 201, or 409 when taken meanwhile",
+        "id": "08a8c8a72c32d42ab9f21f932290d954",
+        "passes": 3329,
+        "fails": 0,
+        "name": "reserve: 201, or 409 when taken meanwhile"
+      },
+      {
+        "name": "cancel reservation: 204",
+        "path": "::cancel reservation: 204",
+        "id": "3f686b9062538fc6eddfa88142595790",
+        "passes": 3224,
+        "fails": 0
+      }
+    ]
+  },
+  "options": {
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(90)",
+      "p(95)"
+    ],
+    "summaryTimeUnit": "",
+    "noColor": false
+  },
+  "state": {
+    "isStdOutTTY": false,
+    "isStdErrTTY": false,
+    "testRunDurationMs": 88375.3141
+  },
+  "metrics": {
+    "iteration_duration": {
+      "contains": "time",
+      "values": {
+        "med": 1053.794,
+        "max": 1625.0397,
+        "p(90)": 1459.12624,
+        "p(95)": 1506.6637,
+        "avg": 1057.0076883148097,
+        "min": 538.7736
+      },
+      "type": "trend"
+    },
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0,
+        "avg": 0.06852762575452713,
+        "min": 0,
+        "med": 0,
+        "max": 23.8534,
+        "p(90)": 0
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 3329,
+        "rate": 37.66889016352588
+      }
+    },
+    "http_req_duration{endpoint:reserve}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 21.0911932412136,
+        "min": 13.6151,
+        "med": 19.3447,
+        "max": 258.2412,
+        "p(90)": 27.019600000000004,
+        "p(95)": 30.549699999999998
+      },
+      "thresholds": {
+        "p(95)<500": {
+          "ok": true
+        }
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 50,
+        "min": 50,
+        "max": 50
+      }
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 9888,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate>0.99": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0
+      }
+    },
+    "http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 0,
+        "fails": 9940,
+        "rate": 0
+      }
+    },
+    "http_req_duration": {
+      "values": {
+        "med": 17.242649999999998,
+        "max": 2502.7795,
+        "p(90)": 24.259490000000003,
+        "p(95)": 28.467974999999996,
+        "avg": 19.23435150905418,
+        "min": 11.2277
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 0,
+        "max": 1.9725,
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0.0052130784708249505,
+        "min": 0
+      }
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 0,
+        "max": 57.7495,
+        "p(90)": 0.7802100000000001,
+        "p(95)": 0.9635,
+        "avg": 0.2400251609657946,
+        "min": 0
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 28.467974999999996,
+        "avg": 19.23435150905418,
+        "min": 11.2277,
+        "med": 17.242649999999998,
+        "max": 2502.7795,
+        "p(90)": 24.259490000000003
+      }
+    },
+    "http_reqs": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 9940,
+        "rate": 112.47484776973484
+      }
+    },
+    "data_received": {
+      "values": {
+        "count": 4699628,
+        "rate": 53178.06276402247
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 18.989113269617587,
+        "min": 11.2277,
+        "med": 17.037,
+        "max": 2502.7795,
+        "p(90)": 23.905250000000006,
+        "p(95)": 28.106224999999995
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 2,
+        "min": 0,
+        "max": 50
+      }
+    },
+    "http_req_connecting": {
+      "contains": "time",
+      "values": {
+        "med": 0,
+        "max": 23.8534,
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0.06656999999999999,
+        "min": 0
+      },
+      "type": "trend"
+    },
+    "data_sent": {
+      "contains": "data",
+      "values": {
+        "count": 3058855,
+        "rate": 34612.09763326884
+      },
+      "type": "counter"
+    }
+  }
+}
