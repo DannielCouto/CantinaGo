@@ -14,6 +14,10 @@ Cada teste sobe a carga em 15 s, mantém-na durante `HOLD` (1 min por omissão) 
 Todos exigem também que mais de 99 % das verificações passem, para que respostas rápidas mas
 erradas (401, 500) não contem como sucesso.
 
+O SLO1 e o SLO4 precisam de e-bikes reserváveis. Se nenhuma estação tiver uma, a preparação falha e o
+k6 termina com o código 107, antes de criar contas: as respostas seriam listas vazias e o teste
+passaria sem medir nada. Nesse caso ignorar as linhas PASS do resumo.
+
 ## O que cada teste faz
 
 - **SLO1:** cada utilizador virtual é um estafeta (cada estafeta só pode ter uma reserva ativa).
@@ -55,7 +59,10 @@ Com o k6 instalado localmente: `cd k6 && k6 run slo1-reservations.js` (por omiss
 | `HOLD` | `1m` | Tempo com a carga máxima |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `admin@ua.test`, `cantinago` | Administrador que cria as contas de teste (num deploy partilhado, passar as credenciais desse ambiente) |
 
-O resumo de cada execução fica em `k6/results/<script>.json`.
+O resumo de cada execução fica em `k6/results/<script>.json`, sem os dados da preparação
+(`setup_data`), que incluem os tokens de sessão das contas de teste.
+
+No ambiente de deploy o simulador já corre com `TICK_SECONDS=3` (`docker-compose.prod.yml`).
 
 ## Resultados
 
