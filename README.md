@@ -183,6 +183,10 @@ frontend (React, Nginx) ──/api─────┘   GET /api/stations, GET /a
 O simulador publica leituras de bateria das 30 e-bikes; o backend atualiza o estado e a página
 mostra só as e-bikes reserváveis (BR1: disponível e bateria ≥ 20 %), atualizada a cada 5 s.
 
+De vez em quando uma leitura traz uma avaria, que põe a e-bike em manutenção até um técnico fechar o
+ticket (BR12). `FAULT_PROBABILITY` é a probabilidade por leitura: 0,0005 por omissão, 0 no ambiente de
+deploy, onde ninguém fecha esses tickets e a frota acabava toda em manutenção.
+
 ```bash
 docker compose up --build   # http://localhost (frontend) · http://localhost:8080/actuator/health
 ```
@@ -202,7 +206,9 @@ A API usa tokens JWT (`POST /api/auth/login`, depois `Authorization: Bearer <tok
 e as e-bikes reserváveis são públicas.
 
 As contas sintéticas (domínio reservado `.test`) não têm palavra-passe na base de dados: o backend
-atribui-lhes `DEMO_PASSWORD` no arranque (no Compose, por defeito `cantinago`). `JWT_SECRET`
+atribui `DEMO_PASSWORD` no arranque às que ainda não têm nenhuma (no Compose, por defeito
+`cantinago`). Mudar `DEMO_PASSWORD` depois do primeiro arranque **não** altera as contas que já têm
+palavra-passe: é preciso pôr `password_hash` a `NULL` nessas contas e reiniciar o backend. `JWT_SECRET`
 vazio gera uma chave aleatória em cada arranque; num deploy partilhado, definir as duas variáveis.
 
 | Conta              | Papel                         |

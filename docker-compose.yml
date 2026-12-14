@@ -49,6 +49,8 @@ services:
       MQTT_HOST: broker
       # 30 e-bikes every 5 s; TICK_SECONDS=3 gives the 10 readings/s of SLO2 (k6/README.md).
       TICK_SECONDS: ${TICK_SECONDS:-5}
+      # Chance per reading of a fault, which puts the e-bike in maintenance until its ticket is closed (BR12).
+      FAULT_PROBABILITY: ${FAULT_PROBABILITY:-0.0005}
     depends_on:
       - broker
 
