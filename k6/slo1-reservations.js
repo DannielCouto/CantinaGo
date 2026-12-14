@@ -5,7 +5,7 @@
 // A 409 (the bike was taken by another courier meanwhile) is a valid answer and counts in the p95.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { auth, BASE_URL, concurrentUsers, createUsers, expectStatus, summaryTo } from './lib.js';
+import { auth, BASE_URL, concurrentUsers, createUsers, stationsWithEBikes, summaryTo } from './lib.js';
 
 const USERS = 50;
 
@@ -19,8 +19,8 @@ export const options = {
 };
 
 export function setup() {
-  const stations = expectStatus(http.get(`${BASE_URL}/api/stations`), 200, 'list stations').json();
-  return { couriers: createUsers('COURIER', USERS), stationIds: stations.map((s) => s.id) };
+  const stationIds = stationsWithEBikes(); // first, so a failure leaves no accounts behind
+  return { couriers: createUsers('COURIER', USERS), stationIds };
 }
 
 export default function (data) {

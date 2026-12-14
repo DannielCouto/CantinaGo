@@ -219,11 +219,6 @@
       }
     }
   },
-  "setup_data": {
-    "at": 1796983331328,
-    "readings": 960,
-    "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI1IiwiYXV0aF90aW1lIjoxNzk2OTgzMzI2LCJyb2xlcyI6WyJBRE1JTiJdLCJpc3MiOiJjYW50aW5hZ28iLCJuYW1lIjoiQWRtaW5pc3RyYWRvciIsImV4cCI6MTc5NzAxMjEyNiwiaWF0IjoxNzk2OTgzMzI2fQ.q8rR1oHYTSSxrK8h5tW0Sy2qYvSa4DQbjm1L2dakiyQ"
-  },
   "root_group": {
     "groups": [
       {
