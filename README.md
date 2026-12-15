@@ -227,19 +227,32 @@ português) e `npm test` em `frontend/`. Ver [CONTRIBUTING.md](CONTRIBUTING.md) 
 
 ## Entrega contínua (CD)
 
-O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até ao ambiente de deploy, que corre o ramo `dev`:
+O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até dois ambientes, na mesma VM
+(`deti-tqs-23.ua.pt`), cada um com o seu projeto Docker Compose e a sua base de dados:
 
-1. **publish**: quando a CI passa num push para `dev` (ou numa tag de iteração `iter*`/`final*`), constrói as
-   imagens do backend, do frontend e do simulador, analisa-as com o Trivy e publica-as no GitHub
-   Container Registry como `ghcr.io/dannielcouto/cantinago-<serviço>`, com a tag do commit (SHA),
-   `latest` no `dev` e a tag Git nas entregas de iteração (Quality Manual 4.4).
-2. **deploy**: no servidor de produção, através de um *self-hosted runner*, arranca essa versão com
-   [`docker-compose.prod.yml`](docker-compose.prod.yml) e faz um smoke test. Só a porta 80 (Nginx,
-   que também encaminha `/api`) fica aberta; a base de dados, o backend e o broker ficam na rede
-   interna do Docker. O volume da base de dados mantém-se entre deploys.
-   No fim corre os testes k6 do SLO4 e do SLO2, que não deixam dados. Se um falhar, o workflow fica
-   vermelho mas a versão nova continua a correr: ver o log e, se for preciso, fazer rollback. O SLO2
-   entra como `admin@ua.test`, por isso o secret `DEMO_PASSWORD` tem de ser a palavra-passe dessa conta.
+| Ambiente | Recebe | Projeto Compose | Endereço |
+|---|---|---|---|
+| Teste | cada push para `dev` com a CI verde | `cantinago-test` | http://deti-tqs-23.ua.pt:8001 |
+| Produção | cada push para `main` (PR de release) com a CI verde, cada tag `iter*`/`final*` | `cantinago-prod` | http://deti-tqs-23.ua.pt:8000 |
+
+A escolha do ambiente está em [`deploy-target.sh`](.github/scripts/deploy-target.sh), com testes na CI.
+
+1. **publish**: constrói as imagens do backend, do frontend e do simulador, analisa-as com o Trivy e
+   publica-as no GitHub Container Registry como `ghcr.io/dannielcouto/cantinago-<serviço>`, com a tag
+   do commit (SHA), `latest` no `dev` e a tag Git nas entregas de iteração (Quality Manual 4.4).
+   Num PR de release (`dev` → `main`) não constrói nada: a produção recebe as imagens do commit do
+   `dev` que o PR integra, já testadas no ambiente de teste, desde que o código seja o mesmo.
+2. **deploy**: na VM, através de um *self-hosted runner*, arranca essa versão com
+   [`docker-compose.prod.yml`](docker-compose.prod.yml) no projeto do ambiente e faz um smoke test.
+   Só a porta do frontend (Nginx, que também encaminha `/api`) fica aberta; a base de dados, o backend
+   e o broker ficam na rede interna do Docker. O volume da base de dados mantém-se entre deploys.
+   No ambiente de teste corre no fim os testes k6 do SLO4 e do SLO2, que não deixam dados; a produção
+   não recebe testes de carga. Se um falhar, o workflow fica vermelho mas a versão nova continua a
+   correr: ver o log e, se for preciso, fazer rollback. O SLO2 entra como `admin@ua.test`, por isso o
+   secret `DEMO_PASSWORD` do ambiente `test` tem de ser a palavra-passe dessa conta.
+
+Os dois ambientes partilham a CPU e a memória da VM: um teste de carga no ambiente de teste também
+atrasa a produção enquanto corre.
 
 ### Preparar o servidor (uma vez)
 
@@ -248,10 +261,14 @@ O workflow [`cd.yml`](.github/workflows/cd.yml) (SCRUM-1132) continua a CI até 
    self-hosted runner), com o label **`cantinago-production`**, e instalá-lo como serviço. O
    utilizador do runner tem de pertencer ao grupo `docker`. Numa VM do DETI, acessível só dentro da
    rede da UA, o runner é que contacta o GitHub, por isso não é preciso abrir portas.
-3. No GitHub → Settings → Environments, criar o ambiente **`production`** com os secrets
-   `DB_PASSWORD`, `JWT_SECRET` (≥ 32 caracteres) e `DEMO_PASSWORD`.
-4. Em Settings → Secrets and variables → Actions → Variables, criar `DEPLOY_ENABLED=true` e
-   `PRODUCTION_URL` (endereço público). Opcional: `FRONTEND_PORT` (por omissão 80).
+3. No GitHub → Settings → Environments, criar os ambientes **`production`** e **`test`**, cada um com
+   os seus secrets `DB_PASSWORD`, `JWT_SECRET` (≥ 32 caracteres) e `DEMO_PASSWORD`. No `test`, criar
+   também a variável `FRONTEND_PORT=8001`.
+4. Em Settings → Secrets and variables → Actions → Variables, criar `DEPLOY_ENABLED=true`,
+   `PRODUCTION_URL` e `TEST_URL` (endereços públicos). Opcional: `FRONTEND_PORT` (porta da produção,
+   por omissão 80).
+5. A VM tem de ter memória para as duas stacks (cerca de 1 GB a mais para a de teste) e a porta 8001
+   acessível na rede da UA.
 
 Até `DEPLOY_ENABLED` existir, o CD só publica as imagens; o deploy fica desligado para não ficar à
 espera de um runner que ainda não existe.
@@ -261,16 +278,16 @@ ficheiro só tem efeito depois de chegar ao `main`.
 
 ### Rollback
 
-Actions → CD → *Run workflow*, com `image_tag` igual a um SHA ou tag de iteração já publicado: o
-deploy arranca essa versão sem construir nada.
+Actions → CD → *Run workflow*, com o ambiente (`test` ou `production`) e `image_tag` igual a um SHA ou
+tag de iteração já publicado: o deploy arranca essa versão sem construir nada.
 
 ## Git workflow
 
 Usamos dois ramos permanentes:
 
-- `main`: versão estável.
+- `main`: versão estável. Com a CI verde, cada push (merge do PR de release) é publicado em produção.
 - `dev`: integração das features. Cada push (merge de um PR) importa os resultados dos testes no
-  Xray e, com a CI verde, é publicado no ambiente de deploy.
+  Xray e, com a CI verde, é publicado no ambiente de teste.
 
 1. Cria o ramo da feature a partir de `dev`: `feature/SCRUM-XX-short-name`.
 2. Abre o PR da feature para `dev`.

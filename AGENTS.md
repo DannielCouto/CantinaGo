@@ -33,7 +33,7 @@ cd frontend && npm run lint       # oxlint
 cd simulator && python -m unittest # simulator unit tests (needs requirements.txt installed)
 docker compose up --build         # full stack at http://localhost (FRONTEND_PORT=8000 if port 80 is taken)
 cd e2e && npm ci && npx playwright install chromium && npx playwright test  # E2E + axe against a running stack (E2E_BASE_URL)
-# Production runs `dev`: after a green CI there, .github/workflows/cd.yml publishes the images to GHCR and deploys docker-compose.prod.yml (README, "Entrega contínua")
+# Deploys (.github/workflows/cd.yml, README "Entrega contínua"): a green CI on `dev` deploys to the test environment (port 8001, k6 SLO4/SLO2 after it); a green CI on `main` or an iteration tag deploys to production (port 8000), reusing the images tested on `dev`
 # k6 load tests against the SLOs: see k6/README.md
 ```
 
