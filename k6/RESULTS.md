@@ -1,15 +1,38 @@
 # Resultados dos testes de carga k6 (SCRUM-1134)
 
-Os 4 SLOs passam no ambiente de deploy e numa stack local. Cada teste: 15 s a subir a carga, 1 min
-com a carga máxima, 5 s a descer (o SLO2 não tem subida: observa o simulador durante 1 min).
+Os 4 SLOs passam no ambiente de teste, no ambiente de deploy anterior (antes da separação entre teste
+e produção) e numa stack local. Cada teste: 15 s a subir a carga, 1 min com a carga máxima, 5 s a
+descer (o SLO2 não tem subida: observa o simulador durante 1 min).
 
-## Ambiente de deploy, no próprio servidor (2026-12-14)
+## Ambiente de teste, no próprio servidor (2026-12-15)
+
+Primeira execução do workflow [*Load tests*](https://github.com/DannielCouto/CantinaGo/actions/runs/49584121987)
+contra o ambiente de teste (`cantinago-test`, porta 8001, SCRUM-1132), lançada a partir do `dev`, com a
+versão `96518a5`, entre as 16:03 e as 16:09 UTC. O k6 v2.3.0 correu num contentor na própria VM, por
+isso os tempos **não incluem a rede**. O backend de teste tem o heap da JVM limitado a 512 MB
+(`-Xmx512m`) e a produção (porta 8000) corria na mesma VM, sem receber carga. A partir daqui, é a
+referência para as execuções seguintes do workflow e para o SLO2 e o SLO4 que correm depois de cada
+deploy no ambiente de teste. Resumos completos em [`results/deploy-test/`](results/deploy-test/).
+
+| SLO | Alvo | Carga | Resultado | Pedidos | Verificações | Estado |
+|---|---|---|---|---|---|---|
+| SLO1 | p95 `POST /api/reservations` < 500 ms | 50 VUs | p95 = 14,2 ms (máx. 111,6 ms) | 10 394 (3 462 iterações) | 100 % | PASS |
+| SLO2 | Atraso leitura → estado < 5 s | 10 leituras/s | p95 = 100 ms, ritmo medido 10,0 leituras/s | 14 (leituras dos KPIs) | 100 % | PASS |
+| SLO3 | p95 `POST /api/orders` < 800 ms, erros < 1 % | 100 VUs | p95 = 17,4 ms (máx. 129,0 ms), 0 % de erros em 3 494 pedidos | 7 108 (3 494 iterações) | 100 % | PASS |
+| SLO4 | p95 `GET /api/stations/{id}/ebikes` < 300 ms | 50 VUs | p95 = 4,5 ms (máx. 17,3 ms) | 3 532 | 100 % | PASS |
+
+- **E-bikes:** havia 25 reserváveis no início do SLO4 e do SLO1.
+- **Heap de 512 MB:** os tempos são da mesma ordem dos da execução anterior, sem limite (SLO3: p95 de
+  17,4 ms contra 17,6 ms), e os quatro testes passaram.
+- **Limpeza:** no fim, o workflow apagou, só na base de dados de teste, 150 contas de teste, 3 495
+  encomendas e 3 416 reservas; nenhuma e-bike ficou reservada.
+
+## Ambiente de deploy, no próprio servidor (2026-12-14, antes da separação teste/produção)
 
 Execução do workflow [*Load tests*](https://github.com/DannielCouto/CantinaGo/actions/runs/49415159659)
 com a versão `48f9c30` do `dev`, entre as 23:02 e as 23:08 UTC. O k6 v2.3.0 correu num contentor na
-própria VM, por isso os tempos **não incluem a rede** até ao utilizador. É a referência para as
-execuções seguintes do workflow e para o SLO2 e o SLO4 que correm depois de cada deploy. Resumos completos em
-[`results/deploy-server/`](results/deploy-server/).
+própria VM, por isso os tempos **não incluem a rede** até ao utilizador. Nessa altura havia um único
+ambiente, a produção atual. Resumos completos em [`results/deploy-server/`](results/deploy-server/).
 
 | SLO | Alvo | Carga | Resultado | Pedidos | Verificações | Estado |
 |---|---|---|---|---|---|---|
