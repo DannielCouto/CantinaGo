@@ -66,7 +66,7 @@ O resumo de cada execução fica em `k6/results/<script>.json`, sem os dados da 
 
 - **Depois de cada deploy no ambiente de teste:** o `cd.yml` corre o SLO4 e o SLO2 no próprio servidor
   (nunca em produção). Os tempos não incluem a rede: servem para detetar regressões e comparam-se com
-  os da execução no próprio servidor em [`RESULTS.md`](RESULTS.md), não com os medidos por VPN.
+  os da execução no ambiente de teste em [`RESULTS.md`](RESULTS.md), não com os medidos por VPN.
 - **Antes de cada entrega:** os quatro, em Actions → *Load tests* → *Run workflow*
   ([`load-tests.yml`](../.github/workflows/load-tests.yml)), contra o ambiente de teste. Correm também no
   servidor, que também tem a produção; não usar durante uma demonstração. O SLO1 e o SLO3 criam contas,
@@ -80,5 +80,6 @@ Nos dois ambientes do servidor o simulador já corre com `TICK_SECONDS=3` (`dock
 
 ## Resultados
 
-Ver [`RESULTS.md`](RESULTS.md): ambiente de deploy, no próprio servidor
-(`results/deploy-server/`) e por VPN (`results/deploy/`), e stack local (`results/`).
+Ver [`RESULTS.md`](RESULTS.md): ambiente de teste (`results/deploy-test/`), ambiente de deploy antes
+da separação teste/produção, no próprio servidor (`results/deploy-server/`) e por VPN
+(`results/deploy/`), e stack local (`results/`).
