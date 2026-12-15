@@ -3,7 +3,27 @@
 Os 4 SLOs passam no ambiente de deploy e numa stack local. Cada teste: 15 s a subir a carga, 1 min
 com a carga máxima, 5 s a descer (o SLO2 não tem subida: observa o simulador durante 1 min).
 
-## Ambiente de deploy (2026-12-14)
+## Ambiente de deploy, no próprio servidor (2026-12-14)
+
+Execução do workflow [*Load tests*](https://github.com/DannielCouto/CantinaGo/actions/runs/49415159659)
+com a versão `48f9c30` do `dev`, entre as 23:02 e as 23:08 UTC. O k6 v2.3.0 correu num contentor na
+própria VM, por isso os tempos **não incluem a rede** até ao utilizador. É a referência para as
+execuções seguintes do workflow e para o SLO2 e o SLO4 que correm depois de cada deploy. Resumos completos em
+[`results/deploy-server/`](results/deploy-server/).
+
+| SLO | Alvo | Carga | Resultado | Pedidos | Verificações | Estado |
+|---|---|---|---|---|---|---|
+| SLO1 | p95 `POST /api/reservations` < 500 ms | 50 VUs | p95 = 20,2 ms (máx. 115,3 ms) | 10 263 (3 448 iterações) | 100 % | PASS |
+| SLO2 | Atraso leitura → estado < 5 s | 10 leituras/s | p95 = 100 ms, ritmo medido 10,0 leituras/s | 14 (leituras dos KPIs) | 100 % | PASS |
+| SLO3 | p95 `POST /api/orders` < 800 ms, erros < 1 % | 100 VUs | p95 = 17,6 ms (máx. 135,8 ms), 0 % de erros em 3 515 pedidos | 7 149 (3 515 iterações) | 100 % | PASS |
+| SLO4 | p95 `GET /api/stations/{id}/ebikes` < 300 ms | 50 VUs | p95 = 9,1 ms (máx. 39,6 ms) | 3 513 | 100 % | PASS |
+
+- **E-bikes:** havia 20 reserváveis no início do SLO4 e 21 no início do SLO1. No SLO1, 3 336 das
+  3 421 reservas foram aceites e 85 receberam 409 (a e-bike foi reservada por outro estafeta).
+- **Limpeza:** no fim, o workflow apagou 300 contas de teste, 7 012 encomendas e 6 560 reservas,
+  incluindo as da execução por VPN descrita abaixo.
+
+## Ambiente de deploy, por VPN (2026-12-14)
 
 Execução contra `http://deti-tqs-23.ua.pt:8000` (VM do departamento), com a versão `24af4ff` do
 `dev`, entre as 16:11 e as 16:18 UTC. O k6 v2.3.0 correu num PC ligado à rede da UA por VPN,
