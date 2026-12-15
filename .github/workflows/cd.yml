@@ -2,28 +2,43 @@ name: CD
 
 # Continuous delivery (SCRUM-1132, Quality Manual 4.2 and 4.4).
 #
-# publish: after the CI passes on dev (or for an iteration tag), builds the images, scans them with
-#          Trivy and pushes them to GHCR as ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus
-#          :latest on dev and :<tag> for iter1, iter2, ..., final_v1.
-# deploy:  runs on the production server through a self-hosted runner (label cantinago-production)
-#          and starts that SHA with docker-compose.prod.yml. Off until the repository variable
-#          DEPLOY_ENABLED is "true", so the workflow does not wait for a runner that does not exist.
-#          Then it runs the k6 tests of SLO4 and SLO2 against the new release.
+# Two environments on the same VM, as two Compose projects (.github/scripts/deploy-target.sh):
+#   test        cantinago-test, after the CI passes on a push to dev
+#   production  cantinago-prod, after the CI passes on a push to main (a release PR merged), for an
+#               iteration tag, or by hand
+#
+# target:  works out the environment; a run it cannot route fails instead of deploying.
+# publish: builds the images, scans them with Trivy and pushes them to GHCR as
+#          ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus :latest on dev and :<tag> for iter1,
+#          iter2, ..., final_v1. A release PR merged into main builds nothing: production gets the
+#          images of the dev commit it merges, already tested in the test environment, when the code
+#          is the same.
+# deploy:  runs on the VM through a self-hosted runner (label cantinago-production) and starts that
+#          SHA with docker-compose.prod.yml in the environment's Compose project. Off until the
+#          repository variable DEPLOY_ENABLED is "true", so the workflow does not wait for a runner
+#          that does not exist. In the test environment it then runs the k6 tests of SLO4 and SLO2;
+#          production gets only the smoke test, so no load test runs against it.
 #
 # GitHub runs workflow_run workflows from the copy of this file on main: a change to it only applies
 # to the automatic deploys of dev after it reaches main.
 #
-# Rollback or redeploy: run the workflow by hand with an image tag that is already in GHCR.
+# Rollback or redeploy: run the workflow by hand with the environment and an image tag that is already
+# in GHCR.
 
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [dev]
+    branches: [dev, main]
   push:
     tags: ['iter*', 'final*']
   workflow_dispatch:
     inputs:
+      environment:
+        description: Environment to deploy to
+        type: choice
+        options: [test, production]
+        default: test
       image_tag:
         description: Image tag already in GHCR to deploy (commit SHA or iteration tag); empty builds the selected ref
         required: false
@@ -35,12 +50,40 @@ permissions:
 concurrency:
   # GitHub keeps one waiting run per group. The CI of a dev -> main PR also triggers this workflow:
   # with the event in the group, that run (which skips its jobs) cannot replace a waiting deploy.
-  group: cd-${{ github.event.workflow_run.event || github.event_name }}-${{ github.ref }}
+  # A workflow_run always has github.ref = main, so its group uses the branch the CI ran on: a deploy
+  # of main must not replace a waiting deploy of dev.
+  group: cd-${{ github.event.workflow_run.event || github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  target:
+    name: Choose the environment
+    # Skips, as before, the CI runs that must not deploy (a failed CI, the CI of a PR); deploy-target.sh
+    # also refuses them, as a safety net.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.route.outputs.environment }}
+      project: ${{ steps.route.outputs.project }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Route the run
+        id: route
+        env:
+          CI_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          .github/scripts/deploy-target.sh route "$GITHUB_EVENT_NAME" "$HEAD_BRANCH" "$GITHUB_REF_TYPE" \
+            "$INPUT_ENVIRONMENT" | tee -a "$GITHUB_OUTPUT"
+
   publish:
     name: Build, scan and publish the images (GHCR)
+    needs: target
     # Only a green CI on a push to dev, an iteration tag, or a manual run that asks for a new build.
     # The branch filter above also matches PRs whose source branch is called dev (dev -> main, or a
     # fork's dev), so check the event too: code from a fork must never reach the production server.
@@ -54,19 +97,22 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image_tag: ${{ steps.tags.outputs.sha }}
+      image_tag: ${{ steps.reuse.outputs.sha || steps.tags.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           # workflow_run starts on the default branch; build exactly the commit the CI tested.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0 # reuse-sha compares the merge commit with the dev commit it merges
       - name: Work out the image names and tags
         id: tags
+        env:
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           sha=$(git rev-parse HEAD)
           prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cantinago"
           tags="$sha"
-          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then tags="$tags latest"; fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ] && [ "$HEAD_BRANCH" = dev ]; then tags="$tags latest"; fi
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then tags="$tags $GITHUB_REF_NAME"; fi
           {
             echo "sha=$sha"
@@ -74,7 +120,31 @@ jobs:
             echo "tags=$tags"
           } >> "$GITHUB_OUTPUT"
           echo "Publishing $prefix-<service> as: $tags"
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Reuse the images tested on dev
+        # A release PR merged into main: production gets the images of the dev commit it merges, when
+        # the code is the same and all three images are in GHCR. Otherwise the next steps build them.
+        id: reuse
+        if: needs.target.outputs.environment == 'production' && github.event_name == 'workflow_run'
+        env:
+          PREFIX: ${{ steps.tags.outputs.prefix }}
+        run: |
+          sha=$(.github/scripts/deploy-target.sh reuse-sha)
+          if [ -z "$sha" ]; then
+            echo "main does not merge a dev commit with the same code: building the images"; exit 0
+          fi
+          for service in backend frontend simulator; do
+            if ! docker manifest inspect "$PREFIX-$service:$sha" >/dev/null; then
+              echo "$PREFIX-$service:$sha is not in GHCR: building the images"; exit 0
+            fi
+          done
+          echo "Reusing the images of $sha, already deployed to the test environment"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Build the images
+        if: steps.reuse.outputs.sha == ''
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
           SHA: ${{ steps.tags.outputs.sha }}
@@ -85,6 +155,7 @@ jobs:
               -t "$PREFIX-$service:$SHA" "./$service"
           done
       - name: Scan the images (Trivy)
+        if: steps.reuse.outputs.sha == ''
         # Same policy as the CI: high or critical vulnerabilities that have a fix block the release.
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
@@ -100,11 +171,8 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
-      - name: Log in to GHCR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Push the images
+        if: steps.reuse.outputs.sha == ''
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
           SHA: ${{ steps.tags.outputs.sha }}
@@ -118,25 +186,28 @@ jobs:
           done
 
   deploy:
-    name: Deploy to production
-    needs: publish
+    name: Deploy to ${{ needs.target.outputs.environment }}
+    needs: [target, publish]
     # Runs after a publish, or alone for a manual rollback (publish skipped, image_tag given).
     if: >-
-      always() && vars.DEPLOY_ENABLED == 'true' &&
+      always() && vars.DEPLOY_ENABLED == 'true' && needs.target.result == 'success' &&
       (needs.publish.result == 'success' ||
        (needs.publish.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.image_tag != ''))
     runs-on: [self-hosted, cantinago-production]
     environment:
-      name: production
-      url: ${{ vars.PRODUCTION_URL }}
+      # Each GitHub environment has its own DB_PASSWORD, JWT_SECRET and DEMO_PASSWORD secrets;
+      # test also sets the variable FRONTEND_PORT (8001), which overrides the repository's (8000).
+      name: ${{ needs.target.outputs.environment }}
+      url: ${{ needs.target.outputs.environment == 'test' && vars.TEST_URL || vars.PRODUCTION_URL }}
     concurrency:
-      group: production
+      group: deploy-${{ needs.target.outputs.environment }}
       cancel-in-progress: false
     permissions:
       contents: read
       packages: read
     env:
-      COMPOSE_PROJECT_NAME: cantinago-prod # fixed, so the database volume survives every deploy
+      # Fixed per environment, so each database volume survives every deploy.
+      COMPOSE_PROJECT_NAME: ${{ needs.target.outputs.project }}
       COMPOSE_FILE: docker-compose.yml:docker-compose.prod.yml
       IMAGE_TAG: ${{ inputs.image_tag || needs.publish.outputs.image_tag }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -173,8 +244,10 @@ jobs:
         if: success()
         run: docker image prune -f
       - name: Load tests that leave no data behind (k6, SLO4 and SLO2)
-        # The release is already running: a failure here turns the run red but does not roll it back.
-        # SLO1 and SLO3 create accounts and orders, so they run in load-tests.yml, before a delivery.
+        # Only in the test environment. The release is already running: a failure here turns the run
+        # red but does not roll it back. SLO1 and SLO3 create accounts and orders, so they run in
+        # load-tests.yml, before a delivery.
+        if: success() && needs.target.outputs.environment == 'test'
         timeout-minutes: 10
         env:
           ADMIN_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
