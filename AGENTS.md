@@ -18,6 +18,7 @@ lifecycles (3.3), reference data (3.4), SLOs (4.2).
 | `simulator/` | Python fleet telemetry simulator, publishes to MQTT                  |
 | `infra/`     | Config for infrastructure containers (Mosquitto)                     |
 | `k6/`        | k6 load tests, one script per SLO (Product Specs 4.2)                |
+| `demo-data/` | Synthetic four-week history for demos (D4), loaded by Actions → Demo data |
 
 Backend modules (one package each): `accounts`, `fleet`, `rentals`, `maintenance`, `catalog`,
 `orders`, `payments`, `telemetry`, `backoffice`. Modules talk through Java interfaces/events,
@@ -35,6 +36,8 @@ docker compose up --build         # full stack at http://localhost (FRONTEND_POR
 cd e2e && npm ci && npx playwright install chromium && npx playwright test  # E2E + axe against a running stack (E2E_BASE_URL)
 # Deploys (.github/workflows/cd.yml, README "Entrega contínua"): a green CI on `dev` deploys to the test environment (port 8001, k6 SLO4/SLO2 after it); a green CI on `main` deploys to production (port 8000) with the images built for the `dev` commit it merges; an iteration tag also deploys to production, with a fresh build
 # k6 load tests against the SLOs: see k6/README.md
+COMPOSE_PROJECT_NAME=cantinago-test demo-data/load.sh  # 4 weeks of synthetic demo history (or Actions -> Demo data); re-run replaces it
+cd demo-data && python3 -m unittest   # demo data generator tests (standard library only)
 ```
 
 ## Rules

@@ -1,0 +1,54 @@
+name: Demo data
+
+# Loads four weeks of synthetic history (SCRUM-1286, D4: orders, rentals, tickets, weekly payouts)
+# into the test or production database, replacing the one loaded before: Actions -> Demo data ->
+# Run workflow. Run it on test first, then on production right before a demo. A re-run also deletes
+# the real rows that only exist because of the previous synthetic history (a tip, refund or problem
+# report on a synthetic order, a payout run that paid synthetic orders). Production can only be
+# chosen from main (its environment rule) and is backed up on the server first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to load it
+        type: choice
+        options: [test, production]
+        default: test
+      seed:
+        description: Seed of the generator (same seed, same kind of history)
+        type: string
+        default: "42"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-data
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: Load the demo data (${{ inputs.environment }})
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, cantinago-production]
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: ${{ inputs.environment == 'production' && 'cantinago-prod' || 'cantinago-test' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Back up the database
+        if: inputs.environment == 'production'
+        run: |
+          db=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+                            --filter "label=com.docker.compose.service=db")
+          [ -n "$db" ] || { echo "no running database in $COMPOSE_PROJECT_NAME"; exit 1; }
+          mkdir -p "$HOME/demo-data-backups"
+          file="$HOME/demo-data-backups/$COMPOSE_PROJECT_NAME-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          docker exec "$db" pg_dump -U cantinago -d cantinago -Fc > "$file"
+          echo "backup: $file ($(du -h "$file" | cut -f1))"
+      - name: Load
+        env:
+          SEED: ${{ inputs.seed }}
+        run: demo-data/load.sh --seed "$SEED"

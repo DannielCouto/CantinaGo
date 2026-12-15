@@ -283,6 +283,27 @@ ficheiro só tem efeito depois de chegar ao `main`.
 Actions → CD → *Run workflow*, com o ambiente (`test` ou `production`) e `image_tag` igual a um SHA ou
 tag de iteração já publicado: o deploy arranca essa versão sem construir nada.
 
+### Dados de demonstração
+
+Para os indicadores e as contas de demonstração terem conteúdo, o workflow **Demo data** (Actions →
+Demo data → *Run workflow*) carrega quatro semanas de histórico sintético (SCRUM-1286) na base de dados
+do ambiente escolhido: encomendas (entregues, algumas atrasadas, canceladas, avaliadas, com gorjeta),
+alugueres das e-bikes (alguns com tempo extra), tickets de manutenção (alguns fora do SLA) e os pagamentos
+semanais aos estafetas. Segue as regras da aplicação (dias úteis e horários dos pontos de venda, BR4, BR5,
+BR9, BR13, BR16) e acaba no momento em que corre; a semana corrente fica por pagar.
+
+- **Correr de novo substitui o histórico**, que fica marcado (`demo_data`). Também apaga as linhas
+  reais que só existem por causa dele (gorjeta, reembolso ou reclamação numa encomenda sintética, pagamento
+  semanal que a incluiu) e diz quantas; as encomendas reais desse pagamento voltam a ficar por pagar.
+  As contas `k6-…` nunca recebem histórico.
+- **Ordem:** primeiro em `test`, ver os indicadores (`marta@ua.test`), depois em `production`
+  imediatamente antes de gravar ou apresentar. `production` só pode ser escolhida a partir de `main`.
+- **Cópia de segurança:** antes de carregar em `production`, o workflow guarda `pg_dump` no servidor, em
+  `~/demo-data-backups/cantinago-prod-<instante>.dump`. Para repor:
+  `docker exec -i <contentor db> pg_restore -U cantinago -d cantinago --clean --if-exists --single-transaction < <ficheiro>`.
+- **À mão no servidor:** `COMPOSE_PROJECT_NAME=cantinago-test demo-data/load.sh [--seed N]` (só precisa de
+  Docker). No CI, `demo-data/ci-check.sh` carrega duas vezes na stack e verifica indicadores e páginas.
+
 ## Git workflow
 
 Usamos dois ramos permanentes:
