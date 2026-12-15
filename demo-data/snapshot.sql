@@ -58,5 +58,14 @@ SELECT json_build_object(
     FROM payout_runs r
     WHERE r.period_kind = 'WEEK' AND NOT r.demo_data
       AND NOT EXISTS (SELECT 1 FROM courier_payouts cp JOIN orders o ON o.payout_id = cp.id
-                      WHERE cp.run_id = r.id AND o.demo_data))
+                      WHERE cp.run_id = r.id AND o.demo_data)),
+  -- Weeks (Monday, Lisbon) with real deliveries that are unpaid, or will be once the cleanup deletes the
+  -- run that paid them: a synthetic run there would stop the manager from paying them weekly.
+  'unpaid_real_weeks', (SELECT coalesce(json_agg(DISTINCT to_char(date_trunc('week', o.delivered_at AT TIME ZONE 'Europe/Lisbon'), 'YYYY-MM-DD')), '[]')
+    FROM orders o
+    WHERE NOT o.demo_data AND o.status = 'DELIVERED'
+      AND (o.payout_id IS NULL OR o.payout_id IN (
+        SELECT cp.id FROM courier_payouts cp JOIN payout_runs r ON r.id = cp.run_id
+        WHERE r.demo_data OR EXISTS (SELECT 1 FROM courier_payouts cp2 JOIN orders d ON d.payout_id = cp2.id
+                                     WHERE cp2.run_id = r.id AND d.demo_data))))
 );

@@ -100,3 +100,21 @@ second=$(counts)
   || fail "the real order should stay, unpaid again"
 q "DELETE FROM orders WHERE id = $real"
 echo "re-run replaced the history ($second) and removed the real rows tied to it"
+
+# A real delivery left unpaid in a past week keeps that week free of synthetic runs, so the manager
+# can still pay it weekly.
+week=$(q "SELECT period_start FROM payout_runs WHERE demo_data ORDER BY period_start DESC LIMIT 1")
+unpaid=$(q "INSERT INTO orders (customer_id, vendor_id, vendor_name, status, location_kind, building_id, building_name,
+              room, address, latitude, longitude, deliver_at, created_at, items_total, delivery_fee, tip, payment_method,
+              delivery_code, pickup_token, courier_id, ready_at, assigned_at, picked_up_at, delivered_at)
+            SELECT customer_id, vendor_id, vendor_name, status, location_kind, building_id, building_name, room, address,
+              latitude, longitude, deliver_at, created_at, items_total, delivery_fee, tip, payment_method, delivery_code,
+              'ci-unpaid-order', courier_id, ready_at, assigned_at, picked_up_at, delivered_at
+            FROM orders WHERE demo_data AND status = 'DELIVERED' AND payout_id IN
+              (SELECT cp.id FROM courier_payouts cp JOIN payout_runs r ON r.id = cp.run_id WHERE r.period_start = '$week')
+            ORDER BY id LIMIT 1 RETURNING id")
+"$here/load.sh" --end "$end" > /dev/null
+[ "$(q "SELECT count(*) FROM payout_runs WHERE period_start = '$week'")" = 0 ] \
+  || fail "the week $week of a real unpaid delivery got a synthetic payout run"
+q "DELETE FROM orders WHERE id = $unpaid"
+echo "week $week with a real unpaid delivery left payable"

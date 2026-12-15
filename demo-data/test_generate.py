@@ -229,6 +229,13 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual([r.period_start for r in self.h.payout_runs],
                          [date(2026, 11, 23), date(2026, 11, 30), date(2026, 12, 7)])
 
+    def test_skips_weeks_with_real_unpaid_deliveries(self):
+        # A real delivery left unpaid (or released by the cleanup) must stay payable: a synthetic run
+        # for its week would make PayoutService refuse that week as already paid.
+        snapshot = dict(SNAPSHOT, unpaid_real_weeks=["2026-11-30"])
+        h = generate(snapshot, WEDNESDAY_LUNCH, 42)
+        self.assertEqual([r.period_start for r in h.payout_runs], [date(2026, 11, 23), date(2026, 12, 7)])
+
     def test_current_week_unpaid(self):
         for run in self.h.payout_runs:
             self.assertEqual(run.period_start.weekday(), 0)

@@ -91,6 +91,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn("NOT r.demo_data", snapshot)
         self.assertIn("NOT o.demo_data", snapshot)
         self.assertIn("NOT t.demo_data", snapshot)
+        self.assertIn("'unpaid_real_weeks'", snapshot)
 
 
 if __name__ == "__main__":

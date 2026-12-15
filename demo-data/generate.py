@@ -453,7 +453,8 @@ class _Generator:
         runs = []
         if not self.users["MANAGER"]:
             return runs
-        paid = set(self.s.get("paid_weeks", ()))
+        # Weeks paid for real, and weeks with real deliveries left to pay: both stay out of reach.
+        paid = set(self.s.get("paid_weeks", ())) | set(self.s.get("unpaid_real_weeks", ()))
         monday = self.start.date()
         while True:
             generated_at = datetime.combine(monday + timedelta(days=7), time(9), LISBON)
