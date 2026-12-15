@@ -184,7 +184,7 @@ jobs:
             sleep 3
           done
           echo "no telemetry received"; exit 1
-      - name: Demo data (load twice, KPIs and demo users' pages)
+      - name: Demo data (repeated loads, KPIs and demo users' pages)
         run: demo-data/ci-check.sh http://localhost
       - name: Logs on failure
         if: failure()

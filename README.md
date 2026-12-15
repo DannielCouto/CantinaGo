@@ -302,7 +302,7 @@ BR9, BR13, BR16) e acaba no momento em que corre; a semana corrente fica por pag
   `~/demo-data-backups/cantinago-prod-<instante>.dump`. Para repor:
   `docker exec -i <contentor db> pg_restore -U cantinago -d cantinago --clean --if-exists --single-transaction < <ficheiro>`.
 - **À mão no servidor:** `COMPOSE_PROJECT_NAME=cantinago-test demo-data/load.sh [--seed N]` (só precisa de
-  Docker). No CI, `demo-data/ci-check.sh` carrega duas vezes na stack e verifica indicadores e páginas.
+  Docker). No CI, `demo-data/ci-check.sh` carrega várias vezes na stack e verifica indicadores, páginas e a substituição do histórico.
 
 ## Git workflow
 
