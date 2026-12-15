@@ -278,6 +278,14 @@ class GenerateTest(unittest.TestCase):
         self.assertTrue(any(o.location_kind == "ADDRESS" for o in self.h.orders))
         self.assertTrue(any(o.tip > 0 for o in self.delivered))
 
+    def test_missing_roles_leave_their_part_out(self):
+        snapshot = dict(SNAPSHOT, users={"COURIER": SNAPSHOT["users"]["COURIER"],
+                                         "CUSTOMER": SNAPSHOT["users"]["CUSTOMER"]})
+        h = generate(snapshot, WEDNESDAY_LUNCH, 42)
+        self.assertTrue(h.orders)
+        self.assertEqual((h.tickets, h.payout_runs), ([], []))
+        self.assertFalse(any(o.incident_kind for o in h.orders))
+
     def test_same_seed_same_history(self):
         self.assertEqual(generate(SNAPSHOT, WEDNESDAY_LUNCH, 42), self.h)
         self.assertNotEqual(generate(SNAPSHOT, WEDNESDAY_LUNCH, 7), self.h)

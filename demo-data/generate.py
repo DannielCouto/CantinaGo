@@ -201,7 +201,8 @@ class _Generator:
         self.tokens: set[str] = set()
         self.usage = snapshot["usage_rules"]
         self.order_rules = snapshot["order_rules"]
-        self.users = snapshot["users"]
+        roles = ("COURIER", "CUSTOMER", "TECHNICIAN", "MANAGER", "OPERATOR")
+        self.users = {r: snapshot["users"].get(r) or [] for r in roles}
         self.couriers = Calendar()
         self.ebikes = Calendar()
         self.real_couriers = Calendar()
@@ -252,6 +253,8 @@ class _Generator:
         return first + timedelta(minutes=5 * self.rng.randrange(slots))
 
     def order(self, day: date, dinner: bool) -> Order | None:
+        if not self.users["CUSTOMER"]:
+            return None
         vendors = [v for v in self.s["vendors"] if self.windows(v, dinner)]
         weekday = day.strftime("%A").upper()
         vendors = [v for v in vendors if any(not p["weekdays"] or weekday in p["weekdays"] for p in v["products"])]
@@ -327,7 +330,7 @@ class _Generator:
         o.courier_id, o.ready_at, o.assigned_at, o.picked_up_at, o.delivered_at = (
             courier, ready, assigned, picked, delivered)
 
-        if self.rng.random() < CUSTOMER_ABSENT_SHARE:
+        if self.users["OPERATOR"] and self.rng.random() < CUSTOMER_ABSENT_SHARE:
             o.incident_kind = "CUSTOMER_ABSENT"
             o.incident_description = "O cliente não atende o telemóvel nem está no local."
             o.incident_at = delivered - timedelta(minutes=2)
@@ -421,6 +424,8 @@ class _Generator:
     # Tickets.
 
     def ticket(self, day: date) -> Ticket | None:
+        if not self.users["TECHNICIAN"]:
+            return None
         opened = datetime.combine(day, time(8), LISBON) + _minutes(self.rng, 0, 12 * 60)
         severity = "CRITICAL" if self.rng.random() < CRITICAL_SHARE else "NORMAL"
         deadline = sla_deadline(opened, severity, self.usage["sla_normal_hours"], self.usage["sla_critical_hours"])
@@ -445,6 +450,8 @@ class _Generator:
 
     def payouts(self, delivered: list[Order]) -> list[PayoutRun]:
         runs = []
+        if not self.users["MANAGER"]:
+            return runs
         paid = set(self.s.get("paid_weeks", ()))
         monday = self.start.date()
         while True:
@@ -492,5 +499,29 @@ class _Generator:
 
 
 def generate(snapshot: dict, end: datetime, seed: int) -> History:
-    """The synthetic history of the window ending at {@code end}."""
+    """The synthetic history of the window ending at the end instant."""
     return _Generator(snapshot, end, seed).run()
+
+
+def main(argv=None) -> None:
+    """generate.py --snapshot FILE|- [--end ISO-8601] [--seed N]: the SQL that loads the history, on stdout."""
+    import argparse
+    import json
+    import sys
+
+    from render import render_sql
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--snapshot", required=True, help="the JSON of snapshot.sql, or - for stdin")
+    parser.add_argument("--end", help="end instant, ISO-8601 with offset (default: now)")
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args(argv)
+    text = sys.stdin.read() if args.snapshot == "-" else open(args.snapshot, encoding="utf-8").read()
+    end = datetime.fromisoformat(args.end) if args.end else datetime.now(LISBON).replace(microsecond=0)
+    if end.tzinfo is None:
+        parser.error("--end needs an offset, e.g. 2026-12-16T12:40:00+00:00")
+    sys.stdout.write(render_sql(generate(json.loads(text), end, args.seed)))
+
+
+if __name__ == "__main__":
+    main()
