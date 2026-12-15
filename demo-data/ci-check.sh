@@ -66,7 +66,9 @@ print("KPIs of", k["month"], "deliveries/rentals/closed tickets:", got)
 sys.exit(0 if all(n > 0 for n in got) else "FAIL: empty KPIs")'
 
 # Real use of the synthetic history: a tip and a problem report on a synthetic order, and a real
-# payout run that paid it together with a real order.
+# payout run that paid it together with a real order. The real order is from January 2020, the week
+# of that run: inside the snapshot's six weeks its courier would be busy, the second history would
+# differ and the counts could not be compared.
 order=$(q "SELECT id FROM orders o WHERE demo_data AND status = 'DELIVERED'
            AND NOT EXISTS (SELECT 1 FROM charges c WHERE c.order_id = o.id AND c.type = 'TIP') ORDER BY id LIMIT 1")
 q "INSERT INTO charges (type, amount, status, order_id, created_at) VALUES ('TIP', 1.00, 'ACCEPTED', $order, now())"
@@ -76,9 +78,10 @@ real=$(q "INSERT INTO orders (customer_id, vendor_id, vendor_name, status, locat
             room, address, latitude, longitude, deliver_at, created_at, items_total, delivery_fee, tip, payment_method,
             delivery_code, pickup_token, courier_id, ready_at, assigned_at, picked_up_at, delivered_at)
           SELECT customer_id, vendor_id, vendor_name, status, location_kind, building_id, building_name, room, address,
-            latitude, longitude, deliver_at, created_at, items_total, delivery_fee, tip, payment_method, delivery_code,
-            'ci-real-order', courier_id, ready_at, assigned_at, picked_up_at, delivered_at
-          FROM orders WHERE id = $order RETURNING id")
+            latitude, longitude, deliver_at + s, created_at + s, items_total, delivery_fee, tip, payment_method,
+            delivery_code, 'ci-real-order', courier_id, ready_at + s, assigned_at + s, picked_up_at + s, delivered_at + s
+          FROM orders, LATERAL (SELECT TIMESTAMPTZ '2020-01-08 12:00Z' - deliver_at AS s) shift WHERE id = $order
+          RETURNING id")
 q "WITH r AS (INSERT INTO payout_runs (period_kind, period_start, period_end, generated_at, generated_by)
                 VALUES ('WEEK', DATE '2020-01-06', DATE '2020-01-12', now(),
                         (SELECT user_id FROM user_roles WHERE role = 'MANAGER' LIMIT 1)) RETURNING id),
