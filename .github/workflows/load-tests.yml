@@ -1,9 +1,10 @@
 name: Load tests
 
-# The four k6 tests of the SLOs (Product Specs 4.2) against the deployed environment, run by hand
-# before a delivery: Actions -> Load tests -> Run workflow. They run on the server itself, through
-# the self-hosted runner, and the accounts, orders and reservations they create are deleted at the
-# end, also when a test fails. Avoid running it during a demo: it puts load on the site.
+# The four k6 tests of the SLOs (Product Specs 4.2) against the test environment, run by hand before
+# a delivery: Actions -> Load tests -> Run workflow. They run on the server itself, through the
+# self-hosted runner, and the accounts, orders and reservations they create are deleted at the end,
+# also when a test fails. Never against production. Production runs on the same VM, so avoid running
+# it during a demo: the load also slows production down.
 
 on:
   workflow_dispatch:
@@ -20,10 +21,10 @@ jobs:
     name: SLO1 to SLO4 (k6)
     if: vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, cantinago-production]
-    environment: production # for the DEMO_PASSWORD secret
+    environment: test # for the DEMO_PASSWORD secret of the test environment
     timeout-minutes: 20
     env:
-      COMPOSE_PROJECT_NAME: cantinago-prod # the same as in cd.yml
+      COMPOSE_PROJECT_NAME: cantinago-test # the test environment of cd.yml
     steps:
       - uses: actions/checkout@v7
       - name: Run the tests
