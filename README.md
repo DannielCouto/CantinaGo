@@ -242,7 +242,9 @@ A escolha do ambiente está em [`deploy-target.sh`](.github/scripts/deploy-targe
    do commit (SHA), `latest` no `dev` e a tag Git nas entregas de iteração (Quality Manual 4.4).
    Num PR de release (`dev` → `main`) não constrói nada: a produção recebe as imagens do commit do
    `dev` que o PR integra (as que o ambiente de teste recebeu), copiadas no registo para o SHA do
-   `main`, desde que o código seja o mesmo. As tags de iteração constroem as imagens de novo.
+   `main`, desde que o código seja o mesmo. Uma tag de iteração num commit que a produção já corre
+   recebe as imagens desse commit, com o nome da tag (`iter1`, …); só se não houver imagens que
+   tenham passado pelo ambiente de teste é que o publish as constrói.
 2. **deploy**: na VM, através de um *self-hosted runner*, arranca essa versão com
    [`docker-compose.prod.yml`](docker-compose.prod.yml) no projeto do ambiente e faz um smoke test.
    Só a porta do frontend (Nginx, que também encaminha `/api`) fica aberta; a base de dados, o backend
