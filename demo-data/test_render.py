@@ -62,6 +62,16 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(self.sql.count("INSERT INTO courier_payouts "),
                          sum(len(r.payouts) for r in h.payout_runs))
 
+    def test_line_positions_start_at_zero(self):
+        # Order.lines is an @OrderColumn list: Hibernate reads position as the 0-based index, so a gap
+        # at 0 is a null line and the customer's order list fails.
+        positions = re.findall(r"INSERT INTO order_lines \(order_id, position, [^)]*\) VALUES "
+                               r"\(currval\(pg_get_serial_sequence\('orders', 'id'\)\), (\d+),",
+                               self.sql)
+        self.assertEqual(len(positions), sum(len(o.lines) for o in self.history.orders))
+        first = self.history.orders[0]
+        self.assertEqual(positions[:len(first.lines)], [str(i) for i in range(len(first.lines))])
+
     def test_no_explicit_ids(self):
         for columns in re.findall(r"INSERT INTO \w+ \(([^)]*)\)", self.sql):
             self.assertNotIn("id", columns.split(", "))

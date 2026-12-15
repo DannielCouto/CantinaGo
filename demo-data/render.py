@@ -86,7 +86,7 @@ def render_sql(history: History) -> str:
             "incident_at": o.incident_at, "assisted_by": o.assisted_by,
             "assistance_reason": o.assistance_reason, "assisted_at": o.assisted_at, "rating": o.rating,
             "rating_comment": o.rating_comment, "rated_at": o.rated_at, "demo_data": True}))
-        for position, line in enumerate(o.lines, 1):
+        for position, line in enumerate(o.lines):  # 0-based, as @OrderColumn reads it
             out.append(_insert("order_lines", {
                 "order_id": _current("orders"), "position": position, "product_id": line.product_id,
                 "product_name": line.product_name, "unit_price": line.unit_price, "quantity": line.quantity}))
