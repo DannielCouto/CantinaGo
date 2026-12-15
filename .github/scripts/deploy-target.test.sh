@@ -23,8 +23,9 @@ route() { # route <ci_event> <event> <head_branch> <ref_type> <input_environment
   echo "$out|exit=$?"
 }
 
-# The test stack's port is fixed here, so it can never take production's (FRONTEND_PORT).
-test_env=$'environment=test\nproject=cantinago-test\nport=8001|exit=0'
+# The test stack's port is fixed here, so it can never take production's (FRONTEND_PORT), and its
+# backend heap is capped, so a load test cannot take the memory production needs on the shared VM.
+test_env=$'environment=test\nproject=cantinago-test\nport=8001\nbackend_java_options=-Xmx512m|exit=0'
 prod_env=$'environment=production\nproject=cantinago-prod|exit=0'
 
 check route_dev "$test_env" "$(route push workflow_run dev branch '')"

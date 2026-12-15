@@ -3,7 +3,7 @@
 #
 # route <event> <head_branch> <ref_type> <input_environment>
 #   Prints, for $GITHUB_OUTPUT, the environment a CD run deploys to, its Compose project and, for
-#   test, its port (production keeps the FRONTEND_PORT variable):
+#   test, its port (production keeps the FRONTEND_PORT variable) and the backend's JVM options:
 #     CI passed on a push to dev   -> test        (cantinago-test)
 #     CI passed on a push to main  -> production  (cantinago-prod)
 #     iteration tag pushed         -> production
@@ -21,7 +21,9 @@ emit() {
   case "$1" in
     # The test port is fixed here, not in a GitHub variable: a missing variable would give the test
     # stack production's port (FRONTEND_PORT), and serve it to production's users if prod were down.
-    test) printf 'environment=test\nproject=cantinago-test\nport=8001\n' ;;
+    # The test backend's heap is capped (the JVM default is a quarter of the VM's RAM): both stacks
+    # share the VM, and a load test must not take the memory production needs.
+    test) printf 'environment=test\nproject=cantinago-test\nport=8001\nbackend_java_options=-Xmx512m\n' ;;
     production) printf 'environment=production\nproject=cantinago-prod\n' ;;
   esac
 }

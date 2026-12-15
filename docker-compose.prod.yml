@@ -30,6 +30,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (at least 32 characters)}
+      # JVM options of the environment (cd.yml): the test stack caps its heap, production sets none.
+      JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTIONS:-}
     ports: !reset []
 
   simulator:

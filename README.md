@@ -253,7 +253,8 @@ A escolha do ambiente está em [`deploy-target.sh`](.github/scripts/deploy-targe
    secret `DEMO_PASSWORD` do ambiente `test` tem de ser a palavra-passe dessa conta.
 
 Os dois ambientes partilham a CPU e a memória da VM: um teste de carga no ambiente de teste também
-atrasa a produção enquanto corre.
+atrasa a produção enquanto corre. Para não tirar memória à produção, o backend de teste tem o heap da
+JVM limitado a 512 MB (`-Xmx512m`, em `deploy-target.sh`); o da produção fica com o valor por omissão.
 
 ### Preparar o servidor (uma vez)
 
