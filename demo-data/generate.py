@@ -317,7 +317,8 @@ class _Generator:
         # Margin for the rental around the delivery, kept clear of the courier's real activity.
         margin_from, margin_to = assigned - timedelta(minutes=20), delivered + timedelta(minutes=10)
         candidates = [c for c in self.users["COURIER"]
-                      if self.couriers.free(c, assigned, delivered)
+                      if c != o.customer_id  # couriers are also customers: never their own order
+                      and self.couriers.free(c, assigned, delivered)
                       and self.real_couriers.free(c, margin_from, margin_to)]
         if not candidates:
             return False

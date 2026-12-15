@@ -131,6 +131,15 @@ class GenerateTest(unittest.TestCase):
             else:
                 self.assertIsNotNone(o.address)
 
+    def test_courier_never_delivers_own_order(self):
+        # Couriers are also customers (tiago, estafeta*): delivering to themselves looks wrong on screen.
+        snapshot = dict(SNAPSHOT, users=dict(SNAPSHOT["users"], CUSTOMER=SNAPSHOT["users"]["COURIER"][:3]))
+        h = generate(snapshot, WEDNESDAY_LUNCH, 42)
+        delivered = [o for o in h.orders if o.status == "DELIVERED"]
+        self.assertTrue(delivered)
+        for o in delivered:
+            self.assertNotEqual(o.courier_id, o.customer_id)
+
     def test_customer_absent_closed_by_operator(self):
         absent = [o for o in self.delivered if o.incident_kind == "CUSTOMER_ABSENT"]
         self.assertTrue(absent)
