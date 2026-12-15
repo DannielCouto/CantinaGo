@@ -10,9 +10,9 @@ name: CD
 # target:  works out the environment; a run it cannot route fails instead of deploying.
 # publish: builds the images, scans them with Trivy and pushes them to GHCR as
 #          ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus :latest on dev and :<tag> for iter1,
-#          iter2, ..., final_v1. A release PR merged into main builds nothing: production gets the
-#          images of the dev commit it merges (the ones the test environment received), copied to
-#          main's SHA, when the code is the same.
+#          iter2, ..., final_v1. Production builds nothing when it can reuse images that went through
+#          the test environment: a release PR merged into main gets the images of the dev commit it
+#          merges, and an iteration tag those of its commit; they are copied to the new SHA or tag.
 # deploy:  runs on the VM through a self-hosted runner (label cantinago-production) and starts that
 #          SHA with docker-compose.prod.yml in the environment's Compose project. Off until the
 #          repository variable DEPLOY_ENABLED is "true", so the workflow does not wait for a runner
@@ -105,7 +105,7 @@ jobs:
         with:
           # workflow_run starts on the default branch; build exactly the commit the CI tested.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0 # reuse-sha compares the merge commit with the dev commit it merges
+          fetch-depth: 2 # enough for reuse-sha: the merge commit, its parents and their trees
       - name: Work out the image names and tags
         id: tags
         env:
@@ -127,29 +127,43 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Reuse the images built on dev
-        # A release PR merged into main: production gets the images of the dev commit it merges (the
-        # ones the test environment received), when the code is the same and all three images are in
-        # GHCR. They are copied in the registry to main's SHA, so production runs, and rolls back to,
-        # main's commits. Otherwise the next steps build them.
+        # Production gets images that already went through the test environment when it can:
+        # - an iteration tag on a commit production already runs (a release commit of main): its images;
+        # - a release PR merged into main (or a tag on that merge): the images of the dev commit it
+        #   merges, when the code is the same.
+        # The images found are copied in the registry to this commit's SHA and, for a tag, to the tag
+        # name, so production runs, and rolls back to, its own commits and iteration tags. Otherwise
+        # the next steps build them.
         id: reuse
-        if: needs.target.outputs.environment == 'production' && github.event_name == 'workflow_run'
+        if: >-
+          needs.target.outputs.environment == 'production' &&
+          (github.event_name == 'workflow_run' || github.event_name == 'push')
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
           SHA: ${{ steps.tags.outputs.sha }}
+          TAGS: ${{ steps.tags.outputs.tags }}
         run: |
-          dev_sha=$(.github/scripts/deploy-target.sh reuse-sha)
-          if [ -z "$dev_sha" ]; then
-            echo "main does not merge a dev commit with the same code: building the images"; exit 0
+          has_images() {
+            local service
+            for service in backend frontend simulator; do
+              docker manifest inspect "$PREFIX-$service:$1" >/dev/null 2>&1 || return 1
+            done
+          }
+          source=""
+          for candidate in "$SHA" "$(.github/scripts/deploy-target.sh reuse-sha)"; do
+            if [ -n "$candidate" ] && has_images "$candidate"; then source=$candidate; break; fi
+          done
+          if [ -z "$source" ]; then
+            echo "no images of this commit, nor of a dev commit with the same code: building the images"
+            exit 0
           fi
           for service in backend frontend simulator; do
-            if ! docker manifest inspect "$PREFIX-$service:$dev_sha" >/dev/null; then
-              echo "$PREFIX-$service:$dev_sha is not in GHCR: building the images"; exit 0
-            fi
+            for tag in $TAGS; do
+              [ "$tag" = "$source" ] && continue
+              docker buildx imagetools create -t "$PREFIX-$service:$tag" "$PREFIX-$service:$source"
+            done
           done
-          for service in backend frontend simulator; do
-            docker buildx imagetools create -t "$PREFIX-$service:$SHA" "$PREFIX-$service:$dev_sha"
-          done
-          echo "Reused the images of dev commit $dev_sha as $SHA"
+          echo "Reused the images of $source as: $TAGS"
           echo "reused=true" >> "$GITHUB_OUTPUT"
       - name: Build the images
         if: steps.reuse.outputs.reused != 'true'
@@ -205,7 +219,8 @@ jobs:
     environment:
       # Each GitHub environment has its own DB_PASSWORD, JWT_SECRET and DEMO_PASSWORD secrets.
       name: ${{ needs.target.outputs.environment }}
-      url: ${{ needs.target.outputs.environment == 'test' && vars.TEST_URL || vars.PRODUCTION_URL }}
+      # Each environment's own address, or none: never production's address on a test deploy.
+      url: ${{ needs.target.outputs.environment == 'test' && vars.TEST_URL || needs.target.outputs.environment == 'production' && vars.PRODUCTION_URL || '' }}
     concurrency:
       group: deploy-${{ needs.target.outputs.environment }}
       cancel-in-progress: false

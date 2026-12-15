@@ -63,6 +63,14 @@ git -C "$dir" -c user.name=t -c user.email=t@example.test merge -q --no-ff dev -
 check reuse_sha_same_tree "$(git -C "$dir" rev-parse dev)|exit=0" "$(reuse "$dir")"
 rm -rf "$dir"
 
+# cd.yml checks out with fetch-depth: 2; the merge's second parent and its tree must still be there.
+dir=$(repo)
+git -C "$dir" -c user.name=t -c user.email=t@example.test merge -q --no-ff dev -m M
+shallow=$(mktemp -d)
+git clone -q --depth 2 "file://$dir" "$shallow"
+check reuse_sha_shallow_clone "$(git -C "$dir" rev-parse dev)|exit=0" "$(reuse "$shallow")"
+rm -rf "$dir" "$shallow"
+
 dir=$(repo)
 git -C "$dir" -c user.name=t -c user.email=t@example.test merge -q --no-ff dev -m M
 echo extra > "$dir/extra.txt"
