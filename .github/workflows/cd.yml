@@ -105,7 +105,7 @@ jobs:
         with:
           # workflow_run starts on the default branch; build exactly the commit the CI tested.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0 # reuse-sha compares the merge commit with the dev commit it merges
+          fetch-depth: 2 # enough for reuse-sha: the merge commit, its parents and their trees
       - name: Work out the image names and tags
         id: tags
         env:
