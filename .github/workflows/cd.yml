@@ -11,8 +11,8 @@ name: CD
 # publish: builds the images, scans them with Trivy and pushes them to GHCR as
 #          ghcr.io/<owner>/cantinago-<service>:<commit SHA>, plus :latest on dev and :<tag> for iter1,
 #          iter2, ..., final_v1. A release PR merged into main builds nothing: production gets the
-#          images of the dev commit it merges, already tested in the test environment, when the code
-#          is the same.
+#          images of the dev commit it merges (the ones the test environment received), copied to
+#          main's SHA, when the code is the same.
 # deploy:  runs on the VM through a self-hosted runner (label cantinago-production) and starts that
 #          SHA with docker-compose.prod.yml in the environment's Compose project. Off until the
 #          repository variable DEPLOY_ENABLED is "true", so the workflow does not wait for a runner
@@ -67,6 +67,7 @@ jobs:
     outputs:
       environment: ${{ steps.route.outputs.environment }}
       project: ${{ steps.route.outputs.project }}
+      port: ${{ steps.route.outputs.port }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,7 +98,7 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image_tag: ${{ steps.reuse.outputs.sha || steps.tags.outputs.sha }}
+      image_tag: ${{ steps.tags.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,27 +125,33 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Reuse the images tested on dev
-        # A release PR merged into main: production gets the images of the dev commit it merges, when
-        # the code is the same and all three images are in GHCR. Otherwise the next steps build them.
+      - name: Reuse the images built on dev
+        # A release PR merged into main: production gets the images of the dev commit it merges (the
+        # ones the test environment received), when the code is the same and all three images are in
+        # GHCR. They are copied in the registry to main's SHA, so production runs, and rolls back to,
+        # main's commits. Otherwise the next steps build them.
         id: reuse
         if: needs.target.outputs.environment == 'production' && github.event_name == 'workflow_run'
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
+          SHA: ${{ steps.tags.outputs.sha }}
         run: |
-          sha=$(.github/scripts/deploy-target.sh reuse-sha)
-          if [ -z "$sha" ]; then
+          dev_sha=$(.github/scripts/deploy-target.sh reuse-sha)
+          if [ -z "$dev_sha" ]; then
             echo "main does not merge a dev commit with the same code: building the images"; exit 0
           fi
           for service in backend frontend simulator; do
-            if ! docker manifest inspect "$PREFIX-$service:$sha" >/dev/null; then
-              echo "$PREFIX-$service:$sha is not in GHCR: building the images"; exit 0
+            if ! docker manifest inspect "$PREFIX-$service:$dev_sha" >/dev/null; then
+              echo "$PREFIX-$service:$dev_sha is not in GHCR: building the images"; exit 0
             fi
           done
-          echo "Reusing the images of $sha, already deployed to the test environment"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          for service in backend frontend simulator; do
+            docker buildx imagetools create -t "$PREFIX-$service:$SHA" "$PREFIX-$service:$dev_sha"
+          done
+          echo "Reused the images of dev commit $dev_sha as $SHA"
+          echo "reused=true" >> "$GITHUB_OUTPUT"
       - name: Build the images
-        if: steps.reuse.outputs.sha == ''
+        if: steps.reuse.outputs.reused != 'true'
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
           SHA: ${{ steps.tags.outputs.sha }}
@@ -155,7 +162,7 @@ jobs:
               -t "$PREFIX-$service:$SHA" "./$service"
           done
       - name: Scan the images (Trivy)
-        if: steps.reuse.outputs.sha == ''
+        if: steps.reuse.outputs.reused != 'true'
         # Same policy as the CI: high or critical vulnerabilities that have a fix block the release.
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
@@ -172,7 +179,7 @@ jobs:
           done
           exit $status
       - name: Push the images
-        if: steps.reuse.outputs.sha == ''
+        if: steps.reuse.outputs.reused != 'true'
         env:
           PREFIX: ${{ steps.tags.outputs.prefix }}
           SHA: ${{ steps.tags.outputs.sha }}
@@ -195,8 +202,7 @@ jobs:
        (needs.publish.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.image_tag != ''))
     runs-on: [self-hosted, cantinago-production]
     environment:
-      # Each GitHub environment has its own DB_PASSWORD, JWT_SECRET and DEMO_PASSWORD secrets;
-      # test also sets the variable FRONTEND_PORT (8001), which overrides the repository's (8000).
+      # Each GitHub environment has its own DB_PASSWORD, JWT_SECRET and DEMO_PASSWORD secrets.
       name: ${{ needs.target.outputs.environment }}
       url: ${{ needs.target.outputs.environment == 'test' && vars.TEST_URL || vars.PRODUCTION_URL }}
     concurrency:
@@ -213,7 +219,8 @@ jobs:
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
       DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
-      FRONTEND_PORT: ${{ vars.FRONTEND_PORT || '80' }}
+      # Test: the port fixed in deploy-target.sh. Production: the FRONTEND_PORT variable.
+      FRONTEND_PORT: ${{ needs.target.outputs.port || vars.FRONTEND_PORT || '80' }}
     steps:
       - uses: actions/checkout@v7
         with:

@@ -241,7 +241,8 @@ A escolha do ambiente está em [`deploy-target.sh`](.github/scripts/deploy-targe
    publica-as no GitHub Container Registry como `ghcr.io/dannielcouto/cantinago-<serviço>`, com a tag
    do commit (SHA), `latest` no `dev` e a tag Git nas entregas de iteração (Quality Manual 4.4).
    Num PR de release (`dev` → `main`) não constrói nada: a produção recebe as imagens do commit do
-   `dev` que o PR integra, já testadas no ambiente de teste, desde que o código seja o mesmo.
+   `dev` que o PR integra (as que o ambiente de teste recebeu), copiadas no registo para o SHA do
+   `main`, desde que o código seja o mesmo. As tags de iteração constroem as imagens de novo.
 2. **deploy**: na VM, através de um *self-hosted runner*, arranca essa versão com
    [`docker-compose.prod.yml`](docker-compose.prod.yml) no projeto do ambiente e faz um smoke test.
    Só a porta do frontend (Nginx, que também encaminha `/api`) fica aberta; a base de dados, o backend
@@ -262,8 +263,8 @@ atrasa a produção enquanto corre.
    utilizador do runner tem de pertencer ao grupo `docker`. Numa VM do DETI, acessível só dentro da
    rede da UA, o runner é que contacta o GitHub, por isso não é preciso abrir portas.
 3. No GitHub → Settings → Environments, criar os ambientes **`production`** e **`test`**, cada um com
-   os seus secrets `DB_PASSWORD`, `JWT_SECRET` (≥ 32 caracteres) e `DEMO_PASSWORD`. No `test`, criar
-   também a variável `FRONTEND_PORT=8001`.
+   os seus secrets `DB_PASSWORD`, `JWT_SECRET` (≥ 32 caracteres) e `DEMO_PASSWORD`. A porta do
+   ambiente de teste (8001) está fixa em `deploy-target.sh`.
 4. Em Settings → Secrets and variables → Actions → Variables, criar `DEPLOY_ENABLED=true`,
    `PRODUCTION_URL` e `TEST_URL` (endereços públicos). Opcional: `FRONTEND_PORT` (porta da produção,
    por omissão 80).

@@ -2,7 +2,8 @@
 # Deploy routing for cd.yml (SCRUM-1132). Tests: deploy-target.test.sh.
 #
 # route <event> <head_branch> <ref_type> <input_environment>
-#   Prints, for $GITHUB_OUTPUT, the environment a CD run deploys to and its Compose project:
+#   Prints, for $GITHUB_OUTPUT, the environment a CD run deploys to, its Compose project and, for
+#   test, its port (production keeps the FRONTEND_PORT variable):
 #     CI passed on a push to dev   -> test        (cantinago-test)
 #     CI passed on a push to main  -> production  (cantinago-prod)
 #     iteration tag pushed         -> production
@@ -18,7 +19,9 @@ set -euo pipefail
 
 emit() {
   case "$1" in
-    test) printf 'environment=test\nproject=cantinago-test\n' ;;
+    # The test port is fixed here, not in a GitHub variable: a missing variable would give the test
+    # stack production's port (FRONTEND_PORT), and serve it to production's users if prod were down.
+    test) printf 'environment=test\nproject=cantinago-test\nport=8001\n' ;;
     production) printf 'environment=production\nproject=cantinago-prod\n' ;;
   esac
 }

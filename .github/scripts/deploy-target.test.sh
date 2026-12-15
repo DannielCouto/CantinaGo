@@ -23,7 +23,8 @@ route() { # route <ci_event> <event> <head_branch> <ref_type> <input_environment
   echo "$out|exit=$?"
 }
 
-test_env=$'environment=test\nproject=cantinago-test|exit=0'
+# The test stack's port is fixed here, so it can never take production's (FRONTEND_PORT).
+test_env=$'environment=test\nproject=cantinago-test\nport=8001|exit=0'
 prod_env=$'environment=production\nproject=cantinago-prod|exit=0'
 
 check route_dev "$test_env" "$(route push workflow_run dev branch '')"
@@ -34,6 +35,7 @@ check route_dispatch_production "$prod_env" "$(route '' workflow_dispatch '' bra
 check route_rejects_pull_request "|exit=1" "$(route pull_request workflow_run dev branch '')"
 check route_rejects_other_branch "|exit=1" "$(route push workflow_run feature/x branch '')"
 check route_rejects_dispatch_without_env "|exit=1" "$(route '' workflow_dispatch '' branch '')"
+check route_rejects_workflow_run_without_ci_event "|exit=1" "$(route '' workflow_run dev branch '')"
 check route_rejects_branch_push "|exit=1" "$(route '' push '' branch '')"
 
 # reuse-sha, in throwaway repositories: main <- merge --no-ff of a dev commit.
