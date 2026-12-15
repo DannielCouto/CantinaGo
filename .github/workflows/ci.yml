@@ -71,6 +71,14 @@ jobs:
       - name: Test
         run: '"$RUNNER_TEMP/venv/bin/python" -m unittest -v'
 
+  deploy-scripts:
+    name: Deploy scripts (shell tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the deploy routing (dev -> test, main -> production)
+        run: bash .github/scripts/deploy-target.test.sh
+
   sonar:
     name: SonarQube Cloud analysis (backend + frontend)
     # One SonarQube Cloud project for the whole monorepo (sonar-project.properties at the root).
