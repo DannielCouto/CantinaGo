@@ -148,6 +148,7 @@ public class DispatchService {
         List<Order> toPickUp = toPickUp(courierId);
         return orders.findByStatusOrderByDeliverAtAscCreatedAtAsc(OrderStatus.READY).stream()
                 .filter(o -> !taken.contains(o.getId()))
+                .filter(o -> o.getCustomerId() != courierId) // BR19: never their own order
                 .filter(o -> !proposals.existsByOrderIdAndCourierIdAndStatus(o.getId(), courierId, ProposalStatus.REFUSED))
                 .map(o -> {
                     GeoPoint shop = shops.getOrDefault(o.getVendorId(), centre);
@@ -204,10 +205,16 @@ public class DispatchService {
                 .findFirst();
     }
 
-    /** US6.1: accept within the time limit (BR17), with a bike in use and room on it (BR8). */
+    /**
+     * US6.1: accept within the time limit (BR17), with a bike in use and room on it (BR8), never one's own
+     * order (BR19).
+     */
     @Transactional
     public Order accept(long courierId, long orderId) {
         Order o = orders.findByIdForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        if (o.getCustomerId() == courierId) {
+            throw new CannotTakeOrderException("A courier cannot deliver their own order");
+        }
         Proposal p = proposals.findFirstByOrderIdAndCourierIdAndStatus(orderId, courierId, ProposalStatus.ACTIVE)
                 .orElseThrow(() -> new CannotTakeOrderException("Order " + orderId + " is not proposed to you"));
         if (p.expireIfDue(clock.instant())) {
