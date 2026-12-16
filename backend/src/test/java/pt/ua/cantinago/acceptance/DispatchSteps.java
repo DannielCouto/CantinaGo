@@ -55,6 +55,12 @@ public class DispatchSteps {
         orders.put(name, insert("READY", null, "4821", 1.50));
     }
 
+    /** BR19: couriers are also customers. */
+    @Dado("que o pedido {string} do cliente {string} está pronto")
+    public void orderOfReady(String name, String customer) {
+        orders.put(name, insert(customer, "READY", null, "4821", 1.50));
+    }
+
     @Dado("que o estafeta {string} tem em uso uma e-bike do tipo {string}")
     public void hasBikeOfType(String courier, String type) {
         unlock(courier, BIKE_OF_TYPE.get(type));
@@ -625,6 +631,10 @@ public class DispatchSteps {
     }
 
     private long insert(String status, Long courierId, String code, double fee) {
+        return insert("Inês", status, courierId, code, fee);
+    }
+
+    private long insert(String customer, String status, Long courierId, String code, double fee) {
         long vendor = jdbc.queryForObject("SELECT id FROM vendors WHERE name = 'Cantina do Crasto'", Long.class);
         Map<String, Object> product = jdbc.queryForMap(
                 "SELECT id, name, price FROM products WHERE vendor_id = ? ORDER BY id LIMIT 1", vendor);
@@ -637,7 +647,7 @@ public class DispatchSteps {
                     delivery_code, pickup_token, courier_id)
                 VALUES (?, ?, 'Cantina do Crasto', ?, 'CAMPUS', ?, ?, '4.2.15', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
                 RETURNING id""", Long.class,
-                userId("Inês"), vendor, status, building.get("id"), building.get("name"), building.get("latitude"),
+                userId(customer), vendor, status, building.get("id"), building.get("name"), building.get("latitude"),
                 building.get("longitude"), now, now, product.get("price"), BigDecimal.valueOf(fee), code,
                 "t-" + java.util.UUID.randomUUID().toString().replace("-", ""), courierId);
         jdbc.update("INSERT INTO order_lines (order_id, position, product_id, product_name, unit_price, quantity)"
