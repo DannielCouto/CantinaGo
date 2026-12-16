@@ -55,6 +55,26 @@ class ApiMetricsFilterTest {
         assertThat(metrics.snapshot().requests()).isZero();
     }
 
+    /** SCRUM-1260: the OpenAPI description and the Swagger UI files are not API traffic. */
+    @Test
+    void apiDocumentationIsNotCounted() throws Exception {
+        for (String path : new String[] {"/api/docs/openapi", "/api/docs/swagger-ui/index.html",
+                "/api/docs/swagger-ui/swagger-ui-bundle.js"}) {
+            filter.doFilter(new MockHttpServletRequest("GET", path), new MockHttpServletResponse(), (rq, rs) -> { });
+        }
+
+        assertThat(metrics.snapshot().requests()).isZero();
+    }
+
+    /** Only the /api/docs/ folder is left out, not a route that merely starts with the same letters. */
+    @Test
+    void pathThatOnlyStartsLikeTheDocsIsCounted() throws Exception {
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/docsearch"), new MockHttpServletResponse(),
+                (rq, rs) -> ((MockHttpServletResponse) rs).setStatus(404));
+
+        assertThat(metrics.snapshot().requests()).isEqualTo(1);
+    }
+
     @Test
     void exceptionCountsAsServerErrorAndPropagates() {
         FilterChain chain = (rq, rs) -> {
