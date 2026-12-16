@@ -1,5 +1,11 @@
 package pt.ua.cantinago.fleet.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -18,6 +24,8 @@ import pt.ua.cantinago.fleet.gbfs.GbfsService;
  * SCRUM-1131 (US8.4): the public GBFS v3.0 feed of the stations and e-bikes. No login; any site may
  * read it (CORS), as GBFS recommends.
  */
+@Tag(name = "GBFS",
+        description = "Feed público GBFS v3.0 das estações e e-bikes, para qualquer aplicação de mobilidade (US8.4)")
 @RestController
 @RequestMapping("/api/gbfs")
 public class GbfsController {
@@ -28,8 +36,18 @@ public class GbfsController {
         this.gbfs = gbfs;
     }
 
+    @Operation(summary = "Ficheiro do feed GBFS (US8.4)",
+            description = "Um dos ficheiros GBFS v3.0. Começar por gbfs.json, que lista os outros. Aberto a "
+                + "qualquer site (CORS).")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Não existe esse ficheiro GBFS")
+    @SecurityRequirements
     @GetMapping("/{name}.json")
-    public ResponseEntity<Object> feed(@PathVariable String name, HttpServletRequest request) {
+    public ResponseEntity<Object> feed(
+            @Parameter(description = "Nome do ficheiro, sem .json", schema = @Schema(allowableValues = {
+                "gbfs", "system_information", "vehicle_types", "station_information", "station_status"}))
+            @PathVariable String name,
+            HttpServletRequest request) {
         GbfsFeed feed = gbfs.feed(baseUrl(request));
         Object document = switch (name) {
             case "gbfs" -> feed.discovery();

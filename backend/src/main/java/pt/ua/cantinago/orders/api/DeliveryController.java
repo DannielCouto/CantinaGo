@@ -1,5 +1,8 @@
 package pt.ua.cantinago.orders.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +34,9 @@ import pt.ua.cantinago.orders.domain.Order;
  * The courier switches availability (US5.1), takes orders (US6.1), delivers them (US3.7) and sees the
  * earnings (US9.1).
  */
+@Tag(name = "Entregas",
+        description = "O estafeta fica disponível, aceita pedidos, entrega-os e vê os ganhos "
+                + "(US3.7, US5.1, US6.1, US9.1)")
 @RestController
 @PreAuthorize("hasRole('COURIER')")
 public class DeliveryController {
@@ -68,12 +74,15 @@ public class DeliveryController {
     public record IncidentRequest(@NotNull IncidentKind kind, @Size(max = 300) String description) {}
 
     /** SCRUM-44 */
+    @Operation(summary = "A minha disponibilidade (US5.1)")
     @GetMapping("/api/couriers/me/availability")
     public AvailabilityDto availability(@AuthenticationPrincipal Jwt jwt) {
         return AvailabilityDto.from(dispatch.availability(courierId(jwt)));
     }
 
     /** SCRUM-44: switching off withdraws the order currently proposed to the courier. */
+    @Operation(summary = "Mudar a minha disponibilidade (US5.1)",
+            description = "Ficar indisponível retira o pedido que estiver proposto ao estafeta.")
     @PutMapping("/api/couriers/me/availability")
     public AvailabilityDto setAvailability(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody AvailabilityRequest req) {
@@ -81,6 +90,11 @@ public class DeliveryController {
     }
 
     /** BR17: the offer must be accepted before {@code expiresAt}. */
+    @Operation(summary = "Pedir uma proposta de entrega (US6.1)",
+            description = "Propõe o próximo pedido pronto. Tem de ser aceite antes de expiresAt (BR17); "
+                + "groupsWith indica o pedido aceite com que pode seguir na mesma viagem.")
+    @ApiResponse(responseCode = "200", description = "Pedido proposto")
+    @ApiResponse(responseCode = "204", description = "Não há pedidos para este estafeta")
     @PostMapping("/api/deliveries/offer")
     public ResponseEntity<OfferDto> offer(@AuthenticationPrincipal Jwt jwt) {
         return dispatch.offer(courierId(jwt)).map(p -> {
@@ -92,27 +106,41 @@ public class DeliveryController {
     }
 
     /** US4.2: ready orders the courier can ask for. */
+    @Operation(summary = "Pedidos à espera (US4.2)",
+            description = "Quantos pedidos prontos o estafeta pode pedir.")
     @GetMapping("/api/deliveries/waiting")
     public WaitingDto waiting(@AuthenticationPrincipal Jwt jwt) {
         return new WaitingDto(dispatch.waiting(courierId(jwt)));
     }
 
+    @Operation(summary = "Aceitar a proposta (US6.1)")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "A proposta expirou ou não é deste estafeta")
     @PostMapping("/api/deliveries/{orderId}/accept")
     public CourierOrderDto accept(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
         return toDto(dispatch.accept(courierId(jwt), orderId));
     }
 
+    @Operation(summary = "Recusar a proposta (US6.1)")
+    @ApiResponse(responseCode = "204", description = "Proposta recusada")
     @PostMapping("/api/deliveries/{orderId}/refuse")
     public ResponseEntity<Void> refuse(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId) {
         dispatch.refuse(courierId(jwt), orderId);
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Entregas em curso",
+            description = "Os pedidos aceites, com as indicações até ao edifício (US8.2).")
     @GetMapping("/api/deliveries")
     public List<CourierOrderDto> carrying(@AuthenticationPrincipal Jwt jwt) {
         return dispatch.carrying(courierId(jwt)).stream().map(this::toDto).toList();
     }
 
+    @Operation(summary = "Confirmar entrega (US3.7)",
+            description = "Com o código que o cliente mostra.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O pedido ainda não foi levantado")
+    @ApiResponse(responseCode = "422", description = "O código de entrega está errado")
     @PostMapping("/api/deliveries/{orderId}/deliver")
     public CourierOrderDto deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
             @Valid @RequestBody DeliverRequest req) {
@@ -120,12 +148,18 @@ public class DeliveryController {
     }
 
     /** SCRUM-62: the customer is absent, there was an accident... */
+    @Operation(summary = "Reportar incidente (SCRUM-62)",
+            description = "Cliente ausente, acidente...: o pedido passa para a assistência.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O pedido não está a ser entregue por este estafeta")
     @PostMapping("/api/deliveries/{orderId}/incident")
     public CourierOrderDto reportIncident(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
             @Valid @RequestBody IncidentRequest req) {
         return toDto(assistance.report(courierId(jwt), orderId, req.kind(), req.description()));
     }
 
+    @Operation(summary = "Os meus ganhos (US9.1)",
+            description = "Taxas de entrega e gorjetas.")
     @GetMapping("/api/earnings")
     public Earnings earnings(@AuthenticationPrincipal Jwt jwt) {
         return dispatch.earnings(courierId(jwt));

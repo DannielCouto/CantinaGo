@@ -1,6 +1,9 @@
 package pt.ua.cantinago.orders.api;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,6 +22,8 @@ import pt.ua.cantinago.orders.FreeTimeService;
 import pt.ua.cantinago.orders.domain.WeeklySlot;
 
 /** US5.2: the courier's weekly free time. */
+@Tag(name = "Horário livre",
+        description = "O tempo livre semanal do estafeta, usado para prever quantos haverá por hora (US5.2)")
 @RestController
 @RequestMapping("/api/couriers/me/free-time")
 @PreAuthorize("hasRole('COURIER')")
@@ -44,12 +49,17 @@ public class FreeTimeController {
 
     public record WeekRequest(@NotNull @Size(max = WeeklySlot.MAX_PER_WEEK) List<@Valid @NotNull SlotDto> slots) {}
 
+    @Operation(summary = "O meu horário livre (US5.2)")
     @GetMapping
     public List<SlotDto> mine(@AuthenticationPrincipal Jwt jwt) {
         return freeTime.mine(courierId(jwt)).stream().map(SlotDto::from).toList();
     }
 
     /** Replaces the whole week; overlapping or invalid slots are a 400. */
+    @Operation(summary = "Substituir o meu horário livre (US5.2)",
+            description = "Substitui a semana inteira. Horas no formato HH:mm.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "Pedido inválido, ou blocos sobrepostos ou inválidos")
     @PutMapping
     public List<SlotDto> replace(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody WeekRequest req) {
         List<WeeklySlot> week = req.slots().stream().map(SlotDto::toSlot).toList();

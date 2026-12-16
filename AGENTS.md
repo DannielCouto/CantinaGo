@@ -48,6 +48,12 @@ cd demo-data && python3 -m unittest   # demo data generator tests (standard libr
 - Commits: Conventional Commits with the story key, e.g. `feat(SCRUM-54): reserve e-bike`.
 - Branches: `feature/SCRUM-XX-short-name` from `dev`; PR into `dev`, then `dev` into `main`; merge only via PR.
 - REST: plural resources under `/api`, correct status codes, errors as RFC 9457 problem details.
+- API docs (springdoc, Swagger UI at `/api/docs/swagger-ui.html`): every controller has a `@Tag`
+  and every endpoint an `@Operation(summary = ...)` plus `@ApiResponse` for its success code and its
+  own business errors, texts in Portuguese. Public endpoints get `@SecurityRequirements`; roles enforced
+  only in `SecurityConfig` get `@ApiRoles`. `OpenApiConfig` adds the common errors and the
+  `@PreAuthorize` roles; `ApiDocsIT` fails on an undocumented endpoint or on documented access that
+  is not the real one.
 - Schema changes only through new Flyway migrations (`backend/src/main/resources/db/migration`);
   never edit an applied migration.
 - Every business rule (BRx) gets unit tests at its boundary values from the rules table.

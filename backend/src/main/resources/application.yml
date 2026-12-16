@@ -18,6 +18,21 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
 
+# SCRUM-1260: everything under /api/docs, so it goes through Nginx (and the Vite proxy) like the API.
+springdoc:
+  api-docs:
+    path: /api/docs/openapi
+  swagger-ui:
+    path: /api/docs/swagger-ui.html
+    persist-authorization: true
+    tags-sorter: alpha
+    display-request-duration: true
+  default-produces-media-type: application/json
+  paths-to-match: /api/**
+  # The @RestControllerAdvice errors (400, 409) do not apply to every operation; OpenApiConfig adds
+  # the common ones and each controller its own.
+  override-with-generic-response: false
+
 management:
   endpoints:
     web:

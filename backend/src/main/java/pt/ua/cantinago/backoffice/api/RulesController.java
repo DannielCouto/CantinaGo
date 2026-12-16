@@ -1,5 +1,8 @@
 package pt.ua.cantinago.backoffice.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -20,6 +23,9 @@ import pt.ua.cantinago.backoffice.UsageRules;
 import pt.ua.cantinago.backoffice.UsageRulesService;
 
 /** US7.14: usage rules. Anyone logged in reads them; only the service manager changes them. */
+@Tag(name = "Regras",
+        description = "Regras de utilização das e-bikes e de entrega, que só a gestora do serviço altera "
+                + "(US7.14, SCRUM-53)")
 @RestController
 @RequestMapping("/api/rules")
 public class RulesController {
@@ -55,11 +61,15 @@ public class RulesController {
     }
 
     /** Delivery rules (zone, fees, lead time, simultaneous orders, time to accept, battery range). */
+    @Operation(summary = "Regras de entrega",
+            description = "Zona de serviço, taxas, antecedência, pedidos em simultâneo, tempo para aceitar e "
+                + "autonomia.")
     @GetMapping("/orders")
     public OrderRules getOrderRules() {
         return orderRules.current();
     }
 
+    @Operation(summary = "Alterar regras de entrega")
     @PutMapping("/orders")
     @PreAuthorize("hasRole('MANAGER')")
     public OrderRules updateOrderRules(@Valid @RequestBody OrderRulesRequest req) {
@@ -72,6 +82,8 @@ public class RulesController {
             @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
 
+    @Operation(summary = "Definir a zona de serviço (SCRUM-53)",
+            description = "Centro e raio, de 500 m a 10 km, em passos de 100 m.")
     @PutMapping("/orders/service-area")
     @PreAuthorize("hasRole('MANAGER')")
     public OrderRules setServiceArea(@Valid @RequestBody ServiceAreaRequest req) {
@@ -95,11 +107,15 @@ public class RulesController {
         }
     }
 
+    @Operation(summary = "Regras de utilização (US7.14)",
+            description = "Duração máxima, bateria mínima, reserva, caução, tempo extra, formação e prazos de "
+                + "manutenção.")
     @GetMapping
     public UsageRules get() {
         return rules.current();
     }
 
+    @Operation(summary = "Alterar regras de utilização (US7.14)")
     @PutMapping
     @PreAuthorize("hasRole('MANAGER')")
     public UsageRules update(@Valid @RequestBody RulesRequest req) {

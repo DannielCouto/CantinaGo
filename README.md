@@ -224,6 +224,31 @@ vazio gera uma chave aleatória em cada arranque; num deploy partilhado, definir
 Testes: `mvn verify` em `backend/` (unitários, integração com Testcontainers e Cucumber em
 português) e `npm test` em `frontend/`. Ver [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
 
+### Documentação da API (Swagger)
+
+A API está descrita em OpenAPI 3 (springdoc, SCRUM-1260). Não precisa de login para ser lida:
+
+| O quê | Local (`docker compose`) | Teste | Produção |
+|-------|--------------------------|-------|----------|
+| Swagger UI | http://localhost/api/docs/swagger-ui.html | http://deti-tqs-23.ua.pt:8001/api/docs/swagger-ui.html | http://deti-tqs-23.ua.pt:8000/api/docs/swagger-ui.html |
+| OpenAPI (JSON) | http://localhost/api/docs/openapi | …:8001/api/docs/openapi | …:8000/api/docs/openapi |
+
+Com `mvn spring-boot:run`, o mesmo em `http://localhost:8080/api/docs/...`. Também há YAML em
+`/api/docs/openapi.yaml`.
+
+Para experimentar operações protegidas: `POST /api/auth/login` com uma conta de demonstração
+(*Try it out*), copiar o `token` da resposta, carregar em **Authorize** e colá-lo (sem `Bearer`).
+Cada operação indica os papéis que a podem chamar e os erros que pode devolver, todos em
+*problem details* (RFC 9457). Os pedidos a `/api/docs/` não entram nas métricas técnicas (US11.4).
+
+Cada endpoint novo leva `@Tag` no controller e `@Operation(summary = ...)` no método, mais
+`@ApiResponse` para os códigos de sucesso e os erros de negócio que lhe são próprios (402, 409,
+422...). Os erros comuns (400, 401, 403, 404) e os papéis, lidos do `@PreAuthorize`, são acrescentados
+sozinhos pelo [`OpenApiConfig`](backend/src/main/java/pt/ua/cantinago/OpenApiConfig.java). Endpoints
+públicos levam `@SecurityRequirements`; se o acesso for controlado só no `SecurityConfig`, os papéis
+vão em `@ApiRoles`. O `ApiDocsIT` falha se um endpoint não estiver documentado ou se a documentação
+não bater com as regras de acesso reais.
+
 
 ## Entrega contínua (CD)
 

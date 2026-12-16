@@ -63,6 +63,9 @@ public class SecurityConfig {
                         // SCRUM-1131: the GBFS feed is open data.
                         .requestMatchers(HttpMethod.GET, "/api/gbfs/*.json").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/vendors", "/api/vendors/*/products").permitAll()
+                        // SCRUM-1260: the OpenAPI description and Swagger UI; each operation still
+                        // needs its token when tried out.
+                        .requestMatchers(HttpMethod.GET, "/api/docs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/api/users/me").authenticated()
