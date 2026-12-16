@@ -31,7 +31,7 @@ Funcionalidade: Aceitar pedidos
     Então o pedido "P-300" deixa de estar proposto ao estafeta "Tiago"
     E volta a estar disponível para outros estafetas
 
-  @BR19
+  @BR19 @SCRUM-1293
   Esquema do Cenário: Um estafeta nunca leva o seu próprio pedido
     Dado que o estafeta "Tiago" tem em uso uma e-bike do tipo "normal"
     E que o pedido "P-400" do cliente "<cliente>" está pronto
