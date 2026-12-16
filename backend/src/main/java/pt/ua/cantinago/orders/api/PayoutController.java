@@ -1,5 +1,8 @@
 package pt.ua.cantinago.orders.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -24,6 +27,8 @@ import pt.ua.cantinago.orders.domain.PayoutPeriod;
 import pt.ua.cantinago.orders.domain.PayoutRun;
 
 /** US9.3: the manager generates the courier payouts; each courier sees theirs. No money is moved. */
+@Tag(name = "Pagamentos a estafetas",
+        description = "A gestora gera os pagamentos por período e cada estafeta vê os seus; não move dinheiro (US9.3)")
 @RestController
 @RequestMapping("/api/payouts")
 public class PayoutController {
@@ -47,6 +52,11 @@ public class PayoutController {
     public record MyPayoutDto(long id, PayoutPeriod.Kind period, LocalDate start, LocalDate end, Instant generatedAt,
             int deliveries, BigDecimal fees, BigDecimal tips, BigDecimal total) {}
 
+    @Operation(summary = "Gerar pagamentos de um período (US9.3)",
+            description = "Uma semana ou um mês que já tenha terminado.")
+    @ApiResponse(responseCode = "201", description = "Pagamentos gerados")
+    @ApiResponse(responseCode = "400", description = "Pedido inválido ou o período ainda não terminou")
+    @ApiResponse(responseCode = "409", description = "O período já foi pago")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
@@ -54,12 +64,14 @@ public class PayoutController {
         return dto(payouts.generate(req.period(), req.start(), Long.parseLong(jwt.getSubject())));
     }
 
+    @Operation(summary = "Listar pagamentos gerados (US9.3)")
     @GetMapping
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
     public List<RunDto> runs() {
         return payouts.runs().stream().map(this::dto).toList();
     }
 
+    @Operation(summary = "Os meus pagamentos (US9.3)")
     @GetMapping("/me")
     @PreAuthorize("hasRole('COURIER')")
     public List<MyPayoutDto> mine(@AuthenticationPrincipal Jwt jwt) {

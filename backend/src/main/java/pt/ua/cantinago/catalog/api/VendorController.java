@@ -1,5 +1,9 @@
 package pt.ua.cantinago.catalog.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -22,6 +26,8 @@ import pt.ua.cantinago.catalog.domain.ServiceWindow;
 import pt.ua.cantinago.catalog.domain.Vendor;
 
 /** US2.1: points of sale and menus (public); US2.2: staff marks products sold out. */
+@Tag(name = "Catálogo",
+        description = "Pontos de venda, ementas, horário de encomendas e pratos esgotados (US2.1, US2.2, US2.3)")
 @RestController
 @RequestMapping("/api/vendors")
 public class VendorController {
@@ -38,17 +44,25 @@ public class VendorController {
 
     public record OrderHoursRequest(@NotNull @Size(max = 4) List<@Valid @NotNull WindowRequest> windows) {}
 
+    @Operation(summary = "Listar pontos de venda (US2.1)",
+            description = "Com a indicação de se aceitam encomendas agora.")
+    @SecurityRequirements
     @GetMapping
     public List<VendorDto> vendors() {
         return catalog.vendors().stream().map(v -> VendorDto.from(v, catalog.isOpenNow(v))).toList();
     }
 
+    @Operation(summary = "Ementa de um ponto de venda (US2.1)",
+            description = "Os produtos do dia indicado (date, AAAA-MM-DD), ou de hoje se for omitido.")
+    @SecurityRequirements
     @GetMapping("/{id}/products")
     public List<ProductDto> menu(@PathVariable long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return catalog.menu(id, date).stream().map(ProductDto::from).toList();
     }
 
+    @Operation(summary = "Os meus pontos de venda",
+            description = "Os pontos de venda onde o funcionário trabalha.")
     @GetMapping("/mine")
     @PreAuthorize("hasRole('STAFF')")
     public List<VendorDto> mine(@AuthenticationPrincipal Jwt jwt) {
@@ -57,6 +71,10 @@ public class VendorController {
     }
 
     /** US2.3: replaces the ordering hours; an empty list stops taking orders. */
+    @Operation(summary = "Definir o horário de encomendas (US2.3)",
+            description = "Substitui as janelas (até 4). Uma lista vazia deixa de aceitar encomendas.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "403", description = "Papel sem acesso, ou não trabalha neste ponto de venda")
     @PutMapping("/{vendorId}/order-hours")
     @PreAuthorize("hasRole('STAFF')")
     public VendorDto orderHours(@AuthenticationPrincipal Jwt jwt, @PathVariable long vendorId,
@@ -67,6 +85,9 @@ public class VendorController {
         return VendorDto.from(v, catalog.isOpenNow(v));
     }
 
+    @Operation(summary = "Marcar produto como esgotado ou disponível (US2.2)")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "403", description = "Papel sem acesso, ou não trabalha neste ponto de venda")
     @PutMapping("/{vendorId}/products/{productId}/sold-out")
     @PreAuthorize("hasRole('STAFF')")
     public ProductDto soldOut(@AuthenticationPrincipal Jwt jwt, @PathVariable long vendorId,

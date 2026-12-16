@@ -1,5 +1,10 @@
 package pt.ua.cantinago.orders.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -35,6 +40,8 @@ import pt.ua.cantinago.orders.domain.ProblemReport.Item;
 import pt.ua.cantinago.orders.domain.ProblemStatus;
 
 /** SCRUM-61: the customer reports a problem with a photo; the operator refunds the dishes or not. */
+@Tag(name = "Problemas e reembolsos",
+        description = "O cliente reporta um problema com fotografia e o operador reembolsa ou não (SCRUM-61)")
 @RestController
 public class ProblemController {
 
@@ -67,6 +74,14 @@ public class ProblemController {
             Instant deliveredAt, String description, List<ProblemLine> lines, BigDecimal refundAmount,
             boolean hasPhoto, Instant reportedAt) {}
 
+    @Operation(summary = "Reportar problema com a encomenda (SCRUM-61)",
+            description = "multipart/form-data com a parte report (JSON: descrição e pratos em falta) e, "
+                + "opcionalmente, photo (JPEG ou PNG, até 5 MB).")
+    @ApiResponse(responseCode = "201", description = "Problema reportado")
+    @ApiResponse(responseCode = "400",
+            description = "Pedido inválido, ou fotografia demasiado grande ou de tipo não aceite")
+    @ApiResponse(responseCode = "409",
+            description = "A encomenda não foi entregue ou já tem um problema reportado")
     @PostMapping(value = "/api/orders/{id}/problem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<ProblemDto> report(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
@@ -78,6 +93,8 @@ public class ProblemController {
         return ResponseEntity.created(URI.create("/api/orders/" + id + "/problem")).body(ProblemDto.from(r));
     }
 
+    @Operation(summary = "Problemas por decidir (SCRUM-61)",
+            description = "Com a encomenda, o cliente, os pratos e se há fotografia.")
     @GetMapping("/api/assistance/problems")
     @PreAuthorize("hasRole('OPERATOR')")
     public List<PendingDto> pending() {
@@ -91,12 +108,20 @@ public class ProblemController {
         }).toList();
     }
 
+    @Operation(summary = "Aprovar reembolso (SCRUM-61)",
+            description = "Reembolsa os pratos indicados.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O problema já foi decidido")
     @PostMapping("/api/assistance/problems/{id}/approve")
     @PreAuthorize("hasRole('OPERATOR')")
     public ProblemDto approve(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return ProblemDto.from(problems.approve(userId(jwt), id));
     }
 
+    @Operation(summary = "Recusar reembolso (SCRUM-61)",
+            description = "O motivo é mostrado ao cliente.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O problema já foi decidido")
     @PostMapping("/api/assistance/problems/{id}/reject")
     @PreAuthorize("hasRole('OPERATOR')")
     public ProblemDto reject(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
@@ -105,6 +130,11 @@ public class ProblemController {
     }
 
     /** Served with its own picture type only (the service accepts no other), never sniffed. */
+    @Operation(summary = "Fotografia do problema (SCRUM-61)",
+            description = "O cliente vê a sua; o operador vê todas.")
+    @ApiResponse(responseCode = "200", description = "A fotografia",
+            content = @Content(mediaType = "image/*", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "404", description = "Problema sem fotografia, ou de outro cliente")
     @GetMapping("/api/problems/{id}/photo")
     @PreAuthorize("hasAnyRole('CUSTOMER', 'OPERATOR')")
     public ResponseEntity<byte[]> photo(@AuthenticationPrincipal Jwt jwt, Authentication auth, @PathVariable long id) {
