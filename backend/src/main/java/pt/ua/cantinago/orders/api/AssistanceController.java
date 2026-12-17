@@ -1,5 +1,8 @@
 package pt.ua.cantinago.orders.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -20,6 +23,9 @@ import pt.ua.cantinago.orders.AssistanceService;
 import pt.ua.cantinago.orders.domain.Order;
 
 /** The operator helps couriers with orders they cannot deliver (SCRUM-62); the manager reassigns them (SCRUM-50). */
+@Tag(name = "Assistência",
+        description = "O operador resolve pedidos que o estafeta não conseguiu entregar e a gestora reatribui-os "
+                + "(SCRUM-50, SCRUM-62)")
 @RestController
 @RequestMapping("/api/assistance/orders")
 @PreAuthorize("hasRole('OPERATOR')")
@@ -35,18 +41,27 @@ public class AssistanceController {
 
     public record CloseRequest(@NotBlank @Size(max = 300) String reason) {}
 
+    @Operation(summary = "Pedidos em assistência (SCRUM-62)")
     @GetMapping
     @PreAuthorize("hasAnyRole('OPERATOR', 'MANAGER')")
     public List<AssistedOrderDto> inProgress() {
         return assistance.inProgress().stream().map(this::toDto).toList();
     }
 
+    @Operation(summary = "Dar o pedido como entregue (SCRUM-62)",
+            description = "Fecha a assistência com o motivo.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O pedido não está em assistência")
     @PostMapping("/{id}/confirm")
     public AssistedOrderDto confirm(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
             @Valid @RequestBody CloseRequest req) {
         return toDto(assistance.confirm(Long.parseLong(jwt.getSubject()), id, req.reason()));
     }
 
+    @Operation(summary = "Cancelar o pedido (SCRUM-62)",
+            description = "Fecha a assistência com o motivo; o cliente é reembolsado.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O pedido não está em assistência")
     @PostMapping("/{id}/cancel")
     public AssistedOrderDto cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
             @Valid @RequestBody CloseRequest req) {
@@ -54,6 +69,10 @@ public class AssistanceController {
     }
 
     /** SCRUM-50: the manager puts an order back in the queue, before pickup, for another courier. */
+    @Operation(summary = "Reatribuir pedido (SCRUM-50)",
+            description = "Devolve o pedido à fila, antes do levantamento, para outro estafeta.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "409", description = "O pedido já foi levantado")
     @PostMapping("/{id}/release")
     @PreAuthorize("hasRole('MANAGER')")
     public AssistedOrderDto release(@PathVariable long id) {

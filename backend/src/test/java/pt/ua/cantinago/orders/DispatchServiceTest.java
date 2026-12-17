@@ -109,6 +109,31 @@ class DispatchServiceTest {
         assertThat(dispatch.offer(TIAGO)).isEmpty();
     }
 
+    /** BR19: couriers are also customers; their own order goes to someone else (fixture customer 7 is offered). */
+    @Test
+    void br19AnOwnOrderIsNotOffered() {
+        ReflectionTestUtils.setField(p101, "customerId", TIAGO);
+
+        assertThat(dispatch.offer(TIAGO)).isEmpty();
+    }
+
+    @Test
+    void br19AnOwnOrderIsNotWaiting() {
+        ReflectionTestUtils.setField(p101, "customerId", TIAGO);
+
+        assertThat(dispatch.waiting(TIAGO)).isZero();
+    }
+
+    /** BR19: even with a proposal in hand, the courier cannot take their own order. */
+    @Test
+    void br19CannotAcceptAnOwnOrder() {
+        ReflectionTestUtils.setField(p101, "customerId", TIAGO);
+        proposedToTiago();
+
+        assertThatThrownBy(() -> dispatch.accept(TIAGO, 101L)).isInstanceOf(CannotTakeOrderException.class);
+        assertThat(p101.getStatus()).isEqualTo(OrderStatus.READY);
+    }
+
     @Test
     void br8NoOfferWithoutABikeInUse() {
         when(bikes.typeInUse(TIAGO)).thenReturn(Optional.empty());

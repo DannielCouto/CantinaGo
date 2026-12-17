@@ -30,3 +30,15 @@ Funcionalidade: Aceitar pedidos
     Quando passam 60 segundos sem resposta
     Então o pedido "P-300" deixa de estar proposto ao estafeta "Tiago"
     E volta a estar disponível para outros estafetas
+
+  @BR19 @SCRUM-1293
+  Esquema do Cenário: Um estafeta nunca leva o seu próprio pedido
+    Dado que o estafeta "Tiago" tem em uso uma e-bike do tipo "normal"
+    E que o pedido "P-400" do cliente "<cliente>" está pronto
+    Quando o estafeta "Tiago" tenta aceitar o pedido "P-400"
+    Então o pedido "P-400" <resultado>
+
+    Exemplos:
+      | cliente | resultado           |
+      | Inês    | é-lhe atribuído     |
+      | Tiago   | não lhe é atribuído |
