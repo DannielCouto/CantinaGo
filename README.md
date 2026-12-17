@@ -8,6 +8,25 @@ Trabalho para a disciplina TQS - UA
 O CantinaGo é um serviço de entregas da universidade. Os estudantes usam e-bikes da universidade para levar refeições da cantina e dos bares ao campus e às zonas à volta da universidade. Quem encomenda pode ser estudante, docente, investigador ou funcionário, quer esteja numa sala de aula, num laboratório, numa residência ou em casa, perto do campus. Quem entrega é um estudante que quer ganhar algum dinheiro nos tempos livres, com horários que se ajustam às aulas.
 
 
+## Marcadores do projeto
+
+| O quê | Ligação |
+|-------|---------|
+| Backlog (Jira) | https://cantinago.atlassian.net/jira/software/projects/SCRUM/backlog |
+| Testes (Xray, no mesmo projeto Jira) | https://cantinago.atlassian.net/jira/software/projects/SCRUM |
+| Repositório | https://github.com/DannielCouto/CantinaGo (monorepo: backend, frontend, simulador, k6; não há outros repositórios) |
+| Pipelines (CI/CD) | https://github.com/DannielCouto/CantinaGo/actions |
+| Imagens Docker | https://github.com/DannielCouto?tab=packages&repo_name=CantinaGo |
+| Documentação da API (Swagger) | Produção: http://deti-tqs-23.ua.pt:8000/api/docs/swagger-ui.html · Teste: http://deti-tqs-23.ua.pt:8001/api/docs/swagger-ui.html |
+| Análise estática (SonarQube Cloud) | https://sonarcloud.io/project/overview?id=cantinago |
+| Observabilidade | Painel "Métricas técnicas" na aplicação (entrar como `marta@ua.test` ou `admin@ua.test`), dados em `GET /api/kpis/technical`; resultados de carga em [k6/RESULTS.md](k6/RESULTS.md) |
+| Aplicação (produção) | http://deti-tqs-23.ua.pt:8000 |
+| Aplicação (teste) | http://deti-tqs-23.ua.pt:8001 |
+| Relatórios e apresentação | [docs/](docs/) |
+
+Os endereços `deti-tqs-23.ua.pt` só estão acessíveis na rede da UA (ou por VPN).
+
+
 ## 3.2 Atores candidatos
  
 | Ator | Principais preocupações |

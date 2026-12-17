@@ -37,4 +37,4 @@ coverage/
 # Local env
 .env
 
-deliverables/.~lock*
+docs/.~lock*

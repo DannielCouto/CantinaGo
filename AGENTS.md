@@ -6,7 +6,7 @@ Quality Manual (sections 3.1, 4.1, 5.2, 5.3, 6.1): a PR that changes one updates
 ## Product
 
 University meal delivery by student couriers using the UA e-bike fleet. Specs live in
-`deliverables/` (Product Specs report): user stories (US*), business rules (BR1–BR17),
+`docs/` (Product Specs report): user stories (US*), business rules (BR1–BR17),
 lifecycles (3.3), reference data (3.4), SLOs (4.2).
 
 ## Layout
@@ -18,6 +18,7 @@ lifecycles (3.3), reference data (3.4), SLOs (4.2).
 | `simulator/` | Python fleet telemetry simulator, publishes to MQTT                  |
 | `infra/`     | Config for infrastructure containers (Mosquitto)                     |
 | `k6/`        | k6 load tests, one script per SLO (Product Specs 4.2)                |
+| `docs/`      | Reports (Product Specs, Quality Manual), diagrams and the final presentation |
 | `demo-data/` | Synthetic four-week history for demos (D4), loaded by Actions → Demo data |
 
 Backend modules (one package each): `accounts`, `fleet`, `rentals`, `maintenance`, `catalog`,
