@@ -135,7 +135,7 @@ jobs:
       - name: Analyse and wait for the quality gate
         if: env.SONAR_TOKEN != ''
         # sonar.qualitygate.wait fails this job when the quality gate fails (Quality Manual 3.3).
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         with:
           args: >
             -Dsonar.java.libraries=${{ env.JAVA_LIBRARIES }}
