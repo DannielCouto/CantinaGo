@@ -22,7 +22,7 @@
         <cucumber.version>8.1.0</cucumber.version>
         <paho.version>1.2.5</paho.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <springdoc.version>3.3.0</springdoc.version>
+        <springdoc.version>3.3.1</springdoc.version>
     </properties>
 
     <dependencyManagement>
